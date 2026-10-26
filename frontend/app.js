@@ -32,11 +32,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const descriptionPtContainer = document.getElementById('description-pt-container');
     const descPtReadonly = document.getElementById('detail-description-pt');
     
+    const subtechExpandAllBtn = document.getElementById('subtech-expand-all');
+    const subtechCollapseAllBtn = document.getElementById('subtech-collapse-all');
+    
     let currentDetailItem = null;
     let currentDetailTactic = null;
     let currentStatusFilter = 'todos';
     let currentTeamFilter = 'todos';
     let currentLanguage = 'ENG';
+    let collapsedParentKeys = new Set(); // Chaves no formato `${tactic.id}_${parent.technique_id}`
 
     // Data Storage
     let tacticsMap = new Map(); // id -> { id, name, items: [] }
@@ -213,7 +217,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         tacticsList.forEach(tactic => {
-            const filteredItems = tactic.items.filter(item => {
+            // Helper de filtro por status e time
+            function itemMatchesFilter(item) {
                 const key = `${tactic.id}_${item.technique_id}`;
                 const adData = adherenceMap.get(key) || {};
                 const status = adData.status || 'nao_avaliado';
@@ -221,11 +226,39 @@ document.addEventListener('DOMContentLoaded', () => {
                 
                 const matchStatus = currentStatusFilter === 'todos' || status === currentStatusFilter;
                 const matchTeam = currentTeamFilter === 'todos' || teamsStr.includes(currentTeamFilter);
-                
                 return matchStatus && matchTeam;
+            }
+
+            // Separa pais e subtécnicas desta tática
+            const parents = tactic.items.filter(i => !i.parent_technique_id);
+            const allSubs = tactic.items.filter(i => i.parent_technique_id);
+
+            // Agrupa os itens da tática por técnica pai
+            const groups = [];
+            let totalTechniquesCount = 0;
+
+            parents.forEach(p => {
+                const children = allSubs.filter(s => s.parent_technique_id === p.technique_id);
+                const parentMatches = itemMatchesFilter(p);
+                const matchingChildren = children.filter(itemMatchesFilter);
+
+                // Se nem o pai nem nenhuma das filhas combinam com o filtro ativo, não exibe o grupo
+                if (!parentMatches && matchingChildren.length === 0) {
+                    return;
+                }
+
+                groups.push({
+                    parent: p,
+                    children: children,
+                    matchingChildren: matchingChildren,
+                    parentMatches: parentMatches
+                });
+
+                totalTechniquesCount++; // conta técnica pai
+                totalTechniquesCount += matchingChildren.length; // conta filhas visíveis
             });
 
-            if (filteredItems.length === 0) return; // Oculta a coluna se não houver itens correspondentes
+            if (groups.length === 0) return; // Oculta a coluna se não houver itens correspondentes
             
             const col = document.createElement('div');
             col.className = 'tactic-column';
@@ -236,7 +269,7 @@ document.addEventListener('DOMContentLoaded', () => {
             header.innerHTML = `
                 <div class="tactic-name">${getTacticName(tactic.name)}</div>
                 <div class="tactic-id">${tactic.id}</div>
-                <div class="tactic-count">${filteredItems.length} técnicas</div>
+                <div class="tactic-count">${totalTechniquesCount} técnicas</div>
             `;
             col.appendChild(header);
             
@@ -244,29 +277,93 @@ document.addEventListener('DOMContentLoaded', () => {
             const list = document.createElement('div');
             list.className = 'techniques-list';
             
-            filteredItems.forEach(item => {
-                const isSub = !!item.parent_technique_id;
-                const card = document.createElement('div');
-                card.className = isSub ? 'subtechnique-card' : 'technique-card';
-                
-                // If it's a parent, check if it has subtechniques (for UI styling)
-                if (!isSub) {
-                    const hasSubs = tactic.items.some(i => i.parent_technique_id === item.technique_id);
-                    if (hasSubs) card.classList.add('has-subtechniques');
+            groups.forEach(group => {
+                const p = group.parent;
+                const hasSubs = group.children.length > 0;
+                const groupKey = `${tactic.id}_${p.technique_id}`;
+                const isCollapsed = collapsedParentKeys.has(groupKey);
+
+                const groupContainer = document.createElement('div');
+                groupContainer.className = 'technique-group';
+                if (isCollapsed) {
+                    groupContainer.classList.add('collapsed');
                 }
 
-                const key = `${tactic.id}_${item.technique_id}`;
-                const adData = adherenceMap.get(key) || {};
-                const status = adData.status || 'nao_avaliado';
-                card.classList.add(`status-${status}`);
+                // Card da Técnica Pai
+                const parentCard = document.createElement('div');
+                parentCard.className = 'technique-card';
 
-                card.innerHTML = `
-                    <div class="${isSub ? 'subtechnique-name' : 'technique-name'}">${getTechniqueName(item)}</div>
-                    <div class="technique-id">${item.technique_id}</div>
+                const pKey = `${tactic.id}_${p.technique_id}`;
+                const pAdData = adherenceMap.get(pKey) || {};
+                const pStatus = pAdData.status || 'nao_avaliado';
+                parentCard.classList.add(`status-${pStatus}`);
+
+                // Corpo do Card Pai
+                const cardBody = document.createElement('div');
+                cardBody.className = 'technique-card-body';
+                cardBody.innerHTML = `
+                    <div class="technique-name">${getTechniqueName(p)}</div>
+                    <div class="technique-id">${p.technique_id}</div>
                 `;
-                
-                card.addEventListener('click', () => openDetailPanel(tactic, item));
-                list.appendChild(card);
+                cardBody.addEventListener('click', () => openDetailPanel(tactic, p));
+                parentCard.appendChild(cardBody);
+
+                // Se tiver subtécnicas, adiciona a aba de alternância (estilo MITRE tab)
+                if (hasSubs) {
+                    const visibleSubCount = group.matchingChildren.length;
+                    const toggleBtn = document.createElement('button');
+                    toggleBtn.className = 'subtech-toggle-btn';
+                    toggleBtn.type = 'button';
+                    toggleBtn.title = isCollapsed ? `Expandir ${visibleSubCount} subtécnica(s)` : `Recolher ${visibleSubCount} subtécnica(s)`;
+                    toggleBtn.innerHTML = `
+                        <span class="toggle-symbol">${isCollapsed ? '+' : '−'}</span>
+                        <span class="toggle-count">${visibleSubCount}</span>
+                    `;
+
+                    toggleBtn.addEventListener('click', (e) => {
+                        e.stopPropagation(); // Evita abrir o painel lateral ao clicar no botão de expandir/recolher
+                        if (collapsedParentKeys.has(groupKey)) {
+                            collapsedParentKeys.delete(groupKey);
+                        } else {
+                            collapsedParentKeys.add(groupKey);
+                        }
+                        updateGlobalSubtechButtonStates();
+                        renderMatrix();
+                    });
+
+                    parentCard.appendChild(toggleBtn);
+                }
+
+                groupContainer.appendChild(parentCard);
+
+                // Container da Árvore de Subtécnicas
+                if (hasSubs && group.matchingChildren.length > 0) {
+                    const subContainer = document.createElement('div');
+                    subContainer.className = 'subtechniques-container';
+
+                    group.matchingChildren.forEach(child => {
+                        const childCard = document.createElement('div');
+                        childCard.className = 'subtechnique-card';
+                        
+                        const cKey = `${tactic.id}_${child.technique_id}`;
+                        const cAdData = adherenceMap.get(cKey) || {};
+                        const cStatus = cAdData.status || 'nao_avaliado';
+                        childCard.classList.add(`status-${cStatus}`);
+
+                        childCard.innerHTML = `
+                            <div class="subtechnique-badge">↳ SUBTÉCNICA</div>
+                            <div class="subtechnique-name">${getTechniqueName(child)}</div>
+                            <div class="technique-id">${child.technique_id}</div>
+                        `;
+
+                        childCard.addEventListener('click', () => openDetailPanel(tactic, child));
+                        subContainer.appendChild(childCard);
+                    });
+
+                    groupContainer.appendChild(subContainer);
+                }
+
+                list.appendChild(groupContainer);
             });
             
             col.appendChild(list);
@@ -446,4 +543,59 @@ document.addEventListener('DOMContentLoaded', () => {
             updateDetailPanelContent();
         }
     });
+
+    // Subtechnique Global Toggle Logic
+    function collapseAllSubtechniques() {
+        tacticsMap.forEach(tactic => {
+            const parents = tactic.items.filter(i => !i.parent_technique_id);
+            const allSubs = tactic.items.filter(i => i.parent_technique_id);
+            parents.forEach(p => {
+                const hasSubs = allSubs.some(s => s.parent_technique_id === p.technique_id);
+                if (hasSubs) {
+                    collapsedParentKeys.add(`${tactic.id}_${p.technique_id}`);
+                }
+            });
+        });
+        updateGlobalSubtechButtonStates();
+        renderMatrix();
+    }
+
+    function expandAllSubtechniques() {
+        collapsedParentKeys.clear();
+        updateGlobalSubtechButtonStates();
+        renderMatrix();
+    }
+
+    function updateGlobalSubtechButtonStates() {
+        if (!subtechExpandAllBtn || !subtechCollapseAllBtn) return;
+        if (collapsedParentKeys.size === 0) {
+            subtechExpandAllBtn.classList.add('active');
+            subtechCollapseAllBtn.classList.remove('active');
+        } else {
+            let totalWithSubs = 0;
+            tacticsMap.forEach(tactic => {
+                const parents = tactic.items.filter(i => !i.parent_technique_id);
+                const allSubs = tactic.items.filter(i => i.parent_technique_id);
+                parents.forEach(p => {
+                    if (allSubs.some(s => s.parent_technique_id === p.technique_id)) {
+                        totalWithSubs++;
+                    }
+                });
+            });
+            if (collapsedParentKeys.size >= totalWithSubs) {
+                subtechCollapseAllBtn.classList.add('active');
+                subtechExpandAllBtn.classList.remove('active');
+            } else {
+                subtechExpandAllBtn.classList.remove('active');
+                subtechCollapseAllBtn.classList.remove('active');
+            }
+        }
+    }
+
+    if (subtechExpandAllBtn) {
+        subtechExpandAllBtn.addEventListener('click', expandAllSubtechniques);
+    }
+    if (subtechCollapseAllBtn) {
+        subtechCollapseAllBtn.addEventListener('click', collapseAllSubtechniques);
+    }
 });

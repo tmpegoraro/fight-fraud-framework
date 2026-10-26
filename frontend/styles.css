@@ -190,29 +190,42 @@ body {
     gap: 0.5rem;
 }
 
-/* Technique Card */
+/* Technique Group (Parent + Children Tree) */
+.technique-group {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    margin-bottom: 0.5rem;
+}
+
+/* Technique Card (Parent) */
 .technique-card {
     background-color: var(--surface-color);
     border: 1px solid var(--border-color);
-    border-left-width: 3px;
-    border-left-color: transparent;
+    border-left-width: 4px;
+    border-left-color: #94a3b8;
     border-radius: 6px;
-    padding: 0.75rem;
     cursor: pointer;
     transition: all 0.2s ease;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
     box-sizing: border-box;
+    display: flex;
+    align-items: stretch;
+    justify-content: space-between;
+    overflow: hidden;
+    position: relative;
 }
 
 .technique-card:hover {
     border-left-color: var(--sicredi-green);
     box-shadow: var(--box-shadow);
-    transform: translateY(-2px);
+    transform: translateY(-1px);
 }
 
-.technique-card.has-subtechniques {
-    border-right-width: 3px;
-    border-right-color: var(--sicredi-yellow);
+.technique-card-body {
+    padding: 0.75rem;
+    flex: 1;
+    min-width: 0;
 }
 
 .technique-name {
@@ -229,46 +242,121 @@ body {
     display: block;
 }
 
-/* Subtechnique Card */
+/* MITRE-style Right Tab Toggle Button */
+.subtech-toggle-btn {
+    width: 32px;
+    min-width: 32px;
+    background-color: #64748b;
+    color: #ffffff;
+    border: none;
+    border-left: 1px solid rgba(0, 0, 0, 0.08);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    padding: 0.25rem 0;
+    user-select: none;
+    gap: 1px;
+}
+
+.subtech-toggle-btn:hover {
+    background-color: var(--sicredi-dark-green);
+    color: #ffffff;
+}
+
+.subtech-toggle-btn .toggle-symbol {
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.subtech-toggle-btn .toggle-count {
+    font-size: 0.65rem;
+    font-weight: 600;
+    line-height: 1;
+    opacity: 0.95;
+}
+
+/* When parent is collapsed */
+.technique-group.collapsed .subtech-toggle-btn {
+    background-color: var(--sicredi-green);
+    color: #ffffff;
+}
+
+.technique-group.collapsed .subtech-toggle-btn:hover {
+    background-color: var(--sicredi-dark-green);
+}
+
+/* Subtechniques Tree Container */
+.subtechniques-container {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    margin-top: 0.35rem;
+    margin-left: 0.65rem;
+    padding-left: 1.1rem;
+    border-left: 2px solid #cbd5e1;
+    position: relative;
+    transition: all 0.2s ease;
+}
+
+.technique-group.collapsed .subtechniques-container {
+    display: none;
+}
+
+/* Subtechnique Card (Child) */
 .subtechnique-card {
     background-color: var(--surface-color);
     border: 1px solid var(--border-color);
+    border-left-width: 3px;
+    border-left-color: #94a3b8;
     border-radius: 6px;
-    padding: 0.6rem 0.6rem 0.6rem 1.5rem;
+    padding: 0.55rem 0.65rem;
     cursor: pointer;
     transition: all 0.2s ease;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
     position: relative;
-    margin-top: -0.25rem;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
     box-sizing: border-box;
 }
 
+/* Branch connector connecting directly to the vertical tree line */
 .subtechnique-card::before {
     content: '';
     position: absolute;
-    left: 10px;
-    top: -5px;
-    bottom: 50%;
-    width: 1px;
-    background-color: var(--border-color);
-}
-.subtechnique-card::after {
-    content: '';
-    position: absolute;
-    left: 10px;
+    left: -1.1rem;
     top: 50%;
-    width: 8px;
-    height: 1px;
-    background-color: var(--border-color);
+    width: 1.1rem;
+    height: 2px;
+    background-color: #cbd5e1;
 }
 
 .subtechnique-card:hover {
     background-color: var(--sicredi-light-green);
     border-color: var(--sicredi-green);
+    transform: translateX(2px);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.06);
+}
+
+.subtechnique-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    color: var(--sicredi-dark-green);
+    background-color: var(--sicredi-light-green);
+    padding: 1px 5px;
+    border-radius: 3px;
+    margin-bottom: 3px;
+    width: fit-content;
 }
 
 .subtechnique-name {
     font-size: 0.8rem;
+    font-weight: 500;
     color: var(--text-primary);
     line-height: 1.3;
 }
@@ -437,13 +525,57 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 3rem;
+    gap: 1.75rem;
+    flex-wrap: wrap;
 }
 
 .filter-group {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: 0.6rem;
+}
+
+.subtech-toggle-group {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.subtech-btn-container {
+    display: inline-flex;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid #cbd5e1;
+    background-color: #ffffff;
+}
+
+.subtech-btn {
+    padding: 0.35rem 0.75rem;
+    border: none;
+    background-color: transparent;
+    color: var(--text-primary);
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 500;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.subtech-btn:not(:last-child) {
+    border-right: 1px solid #cbd5e1;
+}
+
+.subtech-btn:hover {
+    background-color: var(--sicredi-light-green);
+    color: var(--sicredi-dark-green);
+}
+
+.subtech-btn.active {
+    background-color: var(--sicredi-dark-green);
+    color: #ffffff !important;
+    font-weight: 600;
 }
 
 .language-toggle {
