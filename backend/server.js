@@ -38,10 +38,12 @@ const db = new sqlite3.Database(dbPath, (err) => {
         db.run(`
             CREATE TABLE IF NOT EXISTS translations (
                 technique_id TEXT PRIMARY KEY,
+                name_pt TEXT,
                 description_pt TEXT NOT NULL,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
         `);
+        db.run("ALTER TABLE translations ADD COLUMN name_pt TEXT", () => {});
     }
 });
 
@@ -97,7 +99,7 @@ app.post('/api/adherence', (req, res) => {
 
 // Endpoint GET: Retorna todas as traduções
 app.get('/api/translations', (req, res) => {
-    const sql = `SELECT technique_id, description_pt FROM translations`;
+    const sql = `SELECT technique_id, name_pt, description_pt FROM translations`;
     db.all(sql, [], (err, rows) => {
         if (err) {
             res.status(500).json({ error: err.message });
@@ -105,7 +107,10 @@ app.get('/api/translations', (req, res) => {
         }
         const result = {};
         rows.forEach(row => {
-            result[row.technique_id] = row.description_pt;
+            result[row.technique_id] = {
+                name_pt: row.name_pt || '',
+                description_pt: row.description_pt || ''
+            };
         });
         res.json(result);
     });

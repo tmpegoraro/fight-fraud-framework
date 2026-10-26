@@ -18,10 +18,15 @@ cursor = conn.cursor()
 cursor.execute('''
     CREATE TABLE IF NOT EXISTS translations (
         technique_id TEXT PRIMARY KEY,
+        name_pt TEXT,
         description_pt TEXT NOT NULL,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
 ''')
+try:
+    cursor.execute("ALTER TABLE translations ADD COLUMN name_pt TEXT")
+except sqlite3.OperationalError:
+    pass
 conn.commit()
 
 input_file = 'f3_matrix_export.csv'

@@ -84,12 +84,48 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const response = await fetch('/api/translations');
             const data = await response.json();
-            for (const [techId, descPt] of Object.entries(data)) {
-                translationsMap.set(techId, descPt);
+            for (const [techId, val] of Object.entries(data)) {
+                if (typeof val === 'string') {
+                    translationsMap.set(techId, { name_pt: '', description_pt: val });
+                } else {
+                    translationsMap.set(techId, {
+                        name_pt: val.name_pt || '',
+                        description_pt: val.description_pt || ''
+                    });
+                }
             }
         } catch (error) {
             console.error("Error fetching translations:", error);
         }
+    }
+
+    // Tactic and Technique Translation Helpers
+    const tacticTranslations = {
+        "Reconnaissance": "Reconhecimento",
+        "Resource Development": "Desenvolvimento de Recursos",
+        "Initial Access": "Acesso Inicial",
+        "Stealth": "Ocultação",
+        "Defense Impairment": "Degradação de Defesas",
+        "Positioning": "Posicionamento",
+        "Execution": "Execução",
+        "Monetization": "Monetização"
+    };
+
+    function getTacticName(tacticName) {
+        if (currentLanguage === 'PT-BR') {
+            return tacticTranslations[tacticName] || tacticName;
+        }
+        return tacticName;
+    }
+
+    function getTechniqueName(item) {
+        if (currentLanguage === 'PT-BR') {
+            const tr = translationsMap.get(item.technique_id);
+            if (tr && tr.name_pt) {
+                return tr.name_pt;
+            }
+        }
+        return item.technique_name;
     }
 
     // 2. Process Data
@@ -198,7 +234,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const header = document.createElement('div');
             header.className = 'tactic-header';
             header.innerHTML = `
-                <div class="tactic-name">${tactic.name}</div>
+                <div class="tactic-name">${getTacticName(tactic.name)}</div>
                 <div class="tactic-id">${tactic.id}</div>
                 <div class="tactic-count">${filteredItems.length} técnicas</div>
             `;
@@ -225,7 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 card.classList.add(`status-${status}`);
 
                 card.innerHTML = `
-                    <div class="${isSub ? 'subtechnique-name' : 'technique-name'}">${item.technique_name}</div>
+                    <div class="${isSub ? 'subtechnique-name' : 'technique-name'}">${getTechniqueName(item)}</div>
                     <div class="technique-id">${item.technique_id}</div>
                 `;
                 
@@ -239,37 +275,33 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // 4. Panel Interactions
-    function openDetailPanel(tactic, item) {
-        currentDetailItem = item;
-        currentDetailTactic = tactic;
-        detailTitle.textContent = item.technique_name;
+    function updateDetailPanelContent() {
+        if (!currentDetailItem || !currentDetailTactic) return;
+        const item = currentDetailItem;
+        const tactic = currentDetailTactic;
+
+        detailTitle.textContent = getTechniqueName(item);
         detailId.textContent = item.technique_id;
-        detailTactic.textContent = tactic.name || 'Desconhecido';
-        
-        const key = `${tactic.id}_${item.technique_id}`;
-        const adData = adherenceMap.get(key) || {};
-        detailAdherence.value = adData.status || 'nao_avaliado';
-        
-        const teamsStr = adData.teams || '';
-        const selectedTeams = teamsStr.split(',').filter(Boolean);
-        document.querySelectorAll('#detail-teams input[type="checkbox"]').forEach(cb => {
-            cb.checked = selectedTeams.includes(cb.value);
-        });
-        
-        adherenceFeedback.textContent = '';
+        detailTactic.textContent = getTacticName(tactic.name) || 'Desconhecido';
         
         detailDescription.textContent = item.description || 'Nenhuma descrição fornecida.';
         
         // Handle Translation view
-        const ptText = translationsMap.get(item.technique_id) || '';
-        descPtReadonly.textContent = ptText || item.description || 'Nenhuma descrição fornecida.';
+        const tr = translationsMap.get(item.technique_id);
+        const ptText = (tr && tr.description_pt) ? tr.description_pt : (item.description || 'Nenhuma descrição fornecida.');
+        descPtReadonly.textContent = ptText;
         
         updateLanguageView();
         
         // Parent Technique
         if (item.parent_technique_id) {
             const parent = techniquesMap.get(item.parent_technique_id);
-            detailParent.textContent = parent ? `${parent.technique_name} (${item.parent_technique_id})` : item.parent_technique_id;
+            if (parent) {
+                const parentName = getTechniqueName(parent);
+                detailParent.textContent = `${parentName} (${item.parent_technique_id})`;
+            } else {
+                detailParent.textContent = item.parent_technique_id;
+            }
             detailParentContainer.style.display = 'block';
         } else {
             detailParentContainer.style.display = 'none';
@@ -297,6 +329,25 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             detailSourcesContainer.style.display = 'none';
         }
+    }
+
+    function openDetailPanel(tactic, item) {
+        currentDetailItem = item;
+        currentDetailTactic = tactic;
+        
+        const key = `${tactic.id}_${item.technique_id}`;
+        const adData = adherenceMap.get(key) || {};
+        detailAdherence.value = adData.status || 'nao_avaliado';
+        
+        const teamsStr = adData.teams || '';
+        const selectedTeams = teamsStr.split(',').filter(Boolean);
+        document.querySelectorAll('#detail-teams input[type="checkbox"]').forEach(cb => {
+            cb.checked = selectedTeams.includes(cb.value);
+        });
+        
+        adherenceFeedback.textContent = '';
+        
+        updateDetailPanelContent();
 
         panelOverlay.classList.add('active');
         detailPanel.classList.add('active');
@@ -377,12 +428,22 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     langEngBtn.addEventListener('click', () => {
+        if (currentLanguage === 'ENG') return;
         currentLanguage = 'ENG';
         updateLanguageView();
+        renderMatrix();
+        if (detailPanel.classList.contains('active')) {
+            updateDetailPanelContent();
+        }
     });
 
     langPtBtn.addEventListener('click', () => {
+        if (currentLanguage === 'PT-BR') return;
         currentLanguage = 'PT-BR';
         updateLanguageView();
+        renderMatrix();
+        if (detailPanel.classList.contains('active')) {
+            updateDetailPanelContent();
+        }
     });
 });

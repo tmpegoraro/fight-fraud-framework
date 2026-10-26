@@ -4,6 +4,8 @@
     --sicredi-dark-green: #146E37;
     --sicredi-light-green: #E8F5E9; /* subtle background tint */
     --sicredi-yellow: #FFB81C;
+    --primary-color: #146E37;
+    --secondary-color: #3FA110;
     
     /* Neutral Colors */
     --bg-color: #F8F9FA;
@@ -451,18 +453,31 @@ body {
 }
 
 .lang-btn {
-    padding: 0.25rem 0.5rem;
-    border: 1px solid #ccc;
-    background-color: #fff;
-    border-radius: 4px;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid #cbd5e1;
+    background-color: #ffffff;
+    color: var(--text-primary);
+    border-radius: 6px;
     cursor: pointer;
-    font-size: 0.9rem;
+    font-size: 0.85rem;
+    font-weight: 500;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.lang-btn:hover {
+    border-color: var(--sicredi-green);
+    color: var(--sicredi-dark-green);
 }
 
 .lang-btn.active {
-    background-color: var(--primary-color);
-    color: white;
-    border-color: var(--primary-color);
+    background-color: var(--sicredi-dark-green);
+    color: #ffffff !important;
+    border-color: var(--sicredi-dark-green);
+    box-shadow: 0 2px 4px rgba(20, 110, 55, 0.25);
+    font-weight: 600;
 }
 
 .filter-select {
