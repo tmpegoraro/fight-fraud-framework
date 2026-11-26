@@ -24,7 +24,7 @@ const statusMap = {
     'Não aplicável': 'nao_aplicavel'
 };
 
-const validTeams = ["Cartões", "Canais", "Uso Ilícito", "Onboarding", "Compliance"];
+const validTeams = ["Cartões", "Canais", "Uso Ilícito", "Onboarding", "Compliance", "Conta Corrente"];
 
 function cleanTeams(teamStr) {
     if (!teamStr) return "";

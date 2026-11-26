@@ -21,6 +21,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const detailSources = document.getElementById('detail-sources');
     const detailAdherence = document.getElementById('detail-adherence');
     const adherenceFeedback = document.getElementById('adherence-save-feedback');
+    const detailObservation = document.getElementById('detail-observation');
+    const observationCounter = document.getElementById('observation-counter');
+    const observationSaveFeedback = document.getElementById('observation-save-feedback');
     const statusFilter = document.getElementById('status-filter');
     const teamFilter = document.getElementById('team-filter');
     const filterBar = document.getElementById('filter-bar');
@@ -37,6 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
     
     let currentDetailItem = null;
     let currentDetailTactic = null;
+    let observationSaveTimer = null;
     let currentStatusFilter = 'todos';
     let currentTeamFilter = 'todos';
     let currentLanguage = 'ENG';
@@ -74,9 +78,13 @@ document.addEventListener('DOMContentLoaded', () => {
             for (const [key, value] of Object.entries(data)) {
                 // Se a API antiga ainda retornar só string, a gente converte.
                 if (typeof value === 'string') {
-                    adherenceMap.set(key, { status: value, teams: '' });
+                    adherenceMap.set(key, { status: value, teams: '', observation: '' });
                 } else {
-                    adherenceMap.set(key, value);
+                    adherenceMap.set(key, {
+                        status: value.status || 'nao_avaliado',
+                        teams: value.teams || '',
+                        observation: value.observation || ''
+                    });
                 }
             }
         } catch (error) {
@@ -225,7 +233,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 const teamsStr = adData.teams || '';
                 
                 const matchStatus = currentStatusFilter === 'todos' || status === currentStatusFilter;
-                const matchTeam = currentTeamFilter === 'todos' || teamsStr.includes(currentTeamFilter);
+                const itemTeams = teamsStr.split(',').map(t => t.trim()).filter(Boolean);
+                const matchTeam = currentTeamFilter === 'todos' || itemTeams.includes(currentTeamFilter);
                 return matchStatus && matchTeam;
             }
 
@@ -428,7 +437,27 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function updateObservationCounter() {
+        const len = detailObservation.value.length;
+        observationCounter.textContent = `${len}/255`;
+    }
+
+    function flushPendingObservationSave() {
+        if (observationSaveTimer) {
+            clearTimeout(observationSaveTimer);
+            observationSaveTimer = null;
+        }
+        if (!currentDetailItem || !currentDetailTactic) return;
+        const key = `${currentDetailTactic.id}_${currentDetailItem.technique_id}`;
+        const savedObs = (adherenceMap.get(key)?.observation || '').slice(0, 255);
+        if (detailObservation.value.slice(0, 255) !== savedObs) {
+            saveAdherenceData({ skipRenderMatrix: true, feedbackEl: observationSaveFeedback });
+        }
+    }
+
     function openDetailPanel(tactic, item) {
+        flushPendingObservationSave();
+
         currentDetailItem = item;
         currentDetailTactic = tactic;
         
@@ -441,8 +470,12 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('#detail-teams input[type="checkbox"]').forEach(cb => {
             cb.checked = selectedTeams.includes(cb.value);
         });
+
+        detailObservation.value = (adData.observation || '').slice(0, 255);
+        updateObservationCounter();
         
         adherenceFeedback.textContent = '';
+        observationSaveFeedback.textContent = '';
         
         updateDetailPanelContent();
 
@@ -451,6 +484,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function closePanel() {
+        flushPendingObservationSave();
         panelOverlay.classList.remove('active');
         detailPanel.classList.remove('active');
     }
@@ -458,46 +492,67 @@ document.addEventListener('DOMContentLoaded', () => {
     closePanelBtn.addEventListener('click', closePanel);
     panelOverlay.addEventListener('click', closePanel);
 
-    async function saveAdherenceData() {
+    async function saveAdherenceData({ skipRenderMatrix = false, feedbackEl = adherenceFeedback } = {}) {
         if (!currentDetailItem || !currentDetailTactic) return;
         const newStatus = detailAdherence.value;
         const selectedTeams = Array.from(document.querySelectorAll('#detail-teams input[type="checkbox"]:checked')).map(cb => cb.value).join(',');
+        const observation = detailObservation.value.slice(0, 255);
         
         const techId = currentDetailItem.technique_id;
         const tacticId = currentDetailTactic.id;
         const key = `${tacticId}_${techId}`;
         
-        adherenceFeedback.textContent = 'Salvando...';
-        adherenceFeedback.style.color = '#666';
+        feedbackEl.textContent = 'Salvando...';
+        feedbackEl.style.color = '#666';
 
         try {
             const response = await fetch('/api/adherence', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ tactic_id: tacticId, technique_id: techId, status: newStatus, teams: selectedTeams })
+                body: JSON.stringify({
+                    tactic_id: tacticId,
+                    technique_id: techId,
+                    status: newStatus,
+                    teams: selectedTeams,
+                    observation
+                })
             });
 
             if (response.ok) {
-                adherenceMap.set(key, { status: newStatus, teams: selectedTeams });
-                adherenceFeedback.textContent = 'Salvo!';
-                adherenceFeedback.style.color = 'green';
-                renderMatrix(); // update colors and potentially filter
-                setTimeout(() => { adherenceFeedback.textContent = ''; }, 2000);
+                adherenceMap.set(key, { status: newStatus, teams: selectedTeams, observation });
+                feedbackEl.textContent = 'Salvo!';
+                feedbackEl.style.color = 'green';
+                if (!skipRenderMatrix) {
+                    renderMatrix(); // update colors and potentially filter
+                }
+                setTimeout(() => { feedbackEl.textContent = ''; }, 2000);
             } else {
-                adherenceFeedback.textContent = 'Erro ao salvar';
-                adherenceFeedback.style.color = 'red';
+                feedbackEl.textContent = 'Erro ao salvar';
+                feedbackEl.style.color = 'red';
             }
         } catch (error) {
             console.error("Save error:", error);
-            adherenceFeedback.textContent = 'Erro de conexão';
-            adherenceFeedback.style.color = 'red';
+            feedbackEl.textContent = 'Erro de conexão';
+            feedbackEl.style.color = 'red';
         }
     }
 
-    detailAdherence.addEventListener('change', saveAdherenceData);
+    detailAdherence.addEventListener('change', () => saveAdherenceData());
     document.querySelectorAll('#detail-teams input[type="checkbox"]').forEach(cb => {
-        cb.addEventListener('change', saveAdherenceData);
+        cb.addEventListener('change', () => saveAdherenceData());
     });
+
+    detailObservation.addEventListener('input', () => {
+        updateObservationCounter();
+        if (observationSaveTimer) {
+            clearTimeout(observationSaveTimer);
+        }
+        observationSaveTimer = setTimeout(() => {
+            observationSaveTimer = null;
+            flushPendingObservationSave();
+        }, 600);
+    });
+    detailObservation.addEventListener('blur', flushPendingObservationSave);
 
     statusFilter.addEventListener('change', (e) => {
         currentStatusFilter = e.target.value;

@@ -56,6 +56,7 @@
                     <option value="Uso Ilícito">Uso Ilícito</option>
                     <option value="Onboarding">Onboarding</option>
                     <option value="Compliance">Compliance</option>
+                    <option value="Conta Corrente">Conta Corrente</option>
                 </select>
             </div>
             <div class="filter-group subtech-toggle-group">
@@ -111,6 +112,7 @@
                     <label class="team-label"><input type="checkbox" value="Uso Ilícito"> Uso Ilícito</label>
                     <label class="team-label"><input type="checkbox" value="Onboarding"> Onboarding</label>
                     <label class="team-label"><input type="checkbox" value="Compliance"> Compliance</label>
+                    <label class="team-label"><input type="checkbox" value="Conta Corrente"> Conta Corrente</label>
                 </div>
 
                 <span id="adherence-save-feedback" class="save-feedback" style="margin-top: 0.5rem;"></span>
@@ -123,6 +125,15 @@
             
             <div id="description-pt-container" style="display: none;">
                 <p id="detail-description-pt">Nenhuma tradução disponível.</p>
+            </div>
+
+            <div class="observation-container">
+                <h3>Observação</h3>
+                <textarea id="detail-observation" class="observation-textarea" maxlength="255" rows="3" placeholder="Adicione uma observação (máx. 255 caracteres)..."></textarea>
+                <div class="observation-footer">
+                    <span id="observation-counter" class="observation-counter">0/255</span>
+                    <span id="observation-save-feedback" class="save-feedback"></span>
+                </div>
             </div>
             
             <div id="detail-parent-container" style="display: none;">

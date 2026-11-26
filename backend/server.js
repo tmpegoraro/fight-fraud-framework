@@ -28,12 +28,14 @@ const db = new sqlite3.Database(dbPath, (err) => {
                 technique_id TEXT NOT NULL,
                 status TEXT NOT NULL,
                 teams TEXT,
+                observation TEXT,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 PRIMARY KEY (tactic_id, technique_id)
             )
         `);
-        // Adiciona a coluna teams se não existir (para atualizar tabelas existentes sem erro)
+        // Adiciona as colunas caso não existam (para atualizar tabelas existentes sem erro)
         db.run("ALTER TABLE adherence_v2 ADD COLUMN teams TEXT", () => {});
+        db.run("ALTER TABLE adherence_v2 ADD COLUMN observation TEXT", () => {});
 
         db.run(`
             CREATE TABLE IF NOT EXISTS translations (
@@ -49,7 +51,7 @@ const db = new sqlite3.Database(dbPath, (err) => {
 
 // Endpoint GET: Retorna todas as aderências
 app.get('/api/adherence', (req, res) => {
-    const sql = `SELECT tactic_id, technique_id, status, teams FROM adherence_v2`;
+    const sql = `SELECT tactic_id, technique_id, status, teams, observation FROM adherence_v2`;
     db.all(sql, [], (err, rows) => {
         if (err) {
             res.status(500).json({ error: err.message });
@@ -62,7 +64,8 @@ app.get('/api/adherence', (req, res) => {
             const key = `${row.tactic_id}_${row.technique_id}`;
             result[key] = {
                 status: row.status,
-                teams: row.teams || ""
+                teams: row.teams || "",
+                observation: row.observation || ""
             };
         });
         
@@ -72,28 +75,44 @@ app.get('/api/adherence', (req, res) => {
 
 // Endpoint POST: Atualiza ou insere o status de uma técnica
 app.post('/api/adherence', (req, res) => {
-    const { tactic_id, technique_id, status, teams } = req.body;
+    const { tactic_id, technique_id, status, teams, observation } = req.body;
     
     if (!tactic_id || !technique_id || !status) {
         return res.status(400).json({ error: 'tactic_id, technique_id e status são obrigatórios' });
+    }
+
+    if (observation !== undefined && observation !== null && typeof observation !== 'string') {
+        return res.status(400).json({ error: 'observation deve ser uma string' });
+    }
+
+    const observationValue = observation || "";
+    if (observationValue.length > 255) {
+        return res.status(400).json({ error: 'observation deve ter no máximo 255 caracteres' });
     }
 
     const teamsValue = teams || "";
 
     // Usamos INSERT ... ON CONFLICT REPLACE
     const sql = `
-        INSERT INTO adherence_v2 (tactic_id, technique_id, status, teams, updated_at) 
-        VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+        INSERT INTO adherence_v2 (tactic_id, technique_id, status, teams, observation, updated_at) 
+        VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
         ON CONFLICT(tactic_id, technique_id) 
-        DO UPDATE SET status=excluded.status, teams=excluded.teams, updated_at=CURRENT_TIMESTAMP
+        DO UPDATE SET status=excluded.status, teams=excluded.teams, observation=excluded.observation, updated_at=CURRENT_TIMESTAMP
     `;
     
-    db.run(sql, [tactic_id, technique_id, status, teamsValue], function(err) {
+    db.run(sql, [tactic_id, technique_id, status, teamsValue, observationValue], function(err) {
         if (err) {
             res.status(500).json({ error: err.message });
             return;
         }
-        res.json({ message: 'Status atualizado com sucesso!', tactic_id, technique_id, status, teams: teamsValue });
+        res.json({
+            message: 'Status atualizado com sucesso!',
+            tactic_id,
+            technique_id,
+            status,
+            teams: teamsValue,
+            observation: observationValue
+        });
     });
 });
 

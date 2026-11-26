@@ -706,6 +706,43 @@ body {
     display: block;
 }
 
+/* Observation Field */
+.observation-container {
+    margin-bottom: 1.5rem;
+}
+
+.observation-textarea {
+    width: 100%;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.9rem;
+    color: var(--text-primary);
+    background-color: #ffffff;
+    resize: vertical;
+    min-height: 76px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.observation-textarea:focus {
+    outline: none;
+    border-color: var(--sicredi-green);
+    box-shadow: 0 0 0 2px rgba(63, 161, 16, 0.15);
+}
+
+.observation-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 0.4rem;
+}
+
+.observation-counter {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+}
+
 /* Status Cards Styling */
 .technique-card.status-aderente, .subtechnique-card.status-aderente {
     border-left-color: #22c55e; /* green */
