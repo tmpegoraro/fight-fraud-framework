@@ -6,6 +6,7 @@ const path = require('path');
 
 const {
     VALID_ROLES,
+    validateStrongPassword,
     hashPassword,
     verifyPassword,
     extractSessionToken,
@@ -242,10 +243,12 @@ async function initializeDatabase() {
                 password_hash TEXT NOT NULL,
                 role TEXT NOT NULL CHECK(role IN ('ADM', 'User_Comum')),
                 active INTEGER NOT NULL DEFAULT 1,
+                must_change_password INTEGER NOT NULL DEFAULT 0,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             )
         `);
+        await dbRun('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0').catch(() => {});
 
         await dbRun(`
             CREATE TABLE IF NOT EXISTS sessions (
@@ -321,7 +324,8 @@ app.get('/api/auth/me', async (req, res) => {
                 id: user.id,
                 name: user.name,
                 email: user.email,
-                role: user.role
+                role: user.role,
+                must_change_password: Boolean(user.must_change_password)
             }
         });
     } catch (err) {
@@ -339,7 +343,7 @@ app.post('/api/auth/login', async (req, res) => {
 
         const normalizedEmail = String(email).trim().toLowerCase();
         const userRow = await dbGet(
-            `SELECT id, name, email, password_hash, role, active FROM users WHERE LOWER(email) = ?`,
+            `SELECT id, name, email, password_hash, role, active, must_change_password FROM users WHERE LOWER(email) = ?`,
             [normalizedEmail]
         );
 
@@ -360,7 +364,8 @@ app.post('/api/auth/login', async (req, res) => {
                 id: userRow.id,
                 name: userRow.name,
                 email: userRow.email,
-                role: userRow.role
+                role: userRow.role,
+                must_change_password: Boolean(userRow.must_change_password)
             }
         });
     } catch (err) {
@@ -375,6 +380,59 @@ app.post('/api/auth/logout', async (req, res) => {
         await auth.deleteSession(token);
         clearSessionCookie(res);
         res.json({ message: 'Sessão encerrada com sucesso.' });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Troca obrigatória / voluntária de senha com política de senha forte
+app.post('/api/auth/change-password', auth.requireAuth, async (req, res) => {
+    try {
+        await dbReady;
+        const { currentPassword, newPassword, confirmPassword } = req.body || {};
+
+        if (!currentPassword || !newPassword) {
+            return res.status(400).json({ error: 'Informe a senha atual e a nova senha.' });
+        }
+        if (confirmPassword !== undefined && newPassword !== confirmPassword) {
+            return res.status(400).json({ error: 'A confirmação da nova senha não confere.' });
+        }
+
+        const userRow = await dbGet(
+            `SELECT id, name, email, role, password_hash FROM users WHERE id = ?`,
+            [req.user.id]
+        );
+        if (!userRow || !verifyPassword(currentPassword, userRow.password_hash)) {
+            return res.status(401).json({ error: 'Senha atual incorreta.' });
+        }
+
+        if (currentPassword === newPassword) {
+            return res.status(400).json({ error: 'A nova senha deve ser diferente da senha atual.' });
+        }
+
+        const strength = validateStrongPassword(newPassword);
+        if (!strength.valid) {
+            return res.status(400).json({ error: strength.error, checks: strength.checks });
+        }
+
+        const newHash = hashPassword(newPassword);
+        await enqueueWrite(() =>
+            dbRun(
+                `UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+                [newHash, req.user.id]
+            )
+        );
+
+        res.json({
+            message: 'Senha atualizada com sucesso!',
+            user: {
+                id: userRow.id,
+                name: userRow.name,
+                email: userRow.email,
+                role: userRow.role,
+                must_change_password: false
+            }
+        });
     } catch (err) {
         res.status(500).json({ error: err.message });
     }
@@ -938,10 +996,14 @@ app.get('/api/admin/users', auth.requireAdmin, async (req, res) => {
     try {
         await dbReady;
         const users = await dbAll(
-            `SELECT id, name, email, role, active, created_at, updated_at FROM users ORDER BY role ASC, name ASC`
+            `SELECT id, name, email, role, active, must_change_password, created_at, updated_at FROM users ORDER BY role ASC, name ASC`
         );
         res.json({
-            users: users.map(u => ({ ...u, active: Boolean(u.active) }))
+            users: users.map(u => ({
+                ...u,
+                active: Boolean(u.active),
+                must_change_password: Boolean(u.must_change_password)
+            }))
         });
     } catch (err) {
         res.status(500).json({ error: err.message });
@@ -963,7 +1025,7 @@ app.post('/api/admin/users', auth.requireAdmin, async (req, res) => {
             return res.status(400).json({ error: 'Informe um e-mail válido.' });
         }
         if (String(password).length < 6) {
-            return res.status(400).json({ error: 'A senha deve ter no mínimo 6 caracteres.' });
+            return res.status(400).json({ error: 'A senha inicial deve ter no mínimo 6 caracteres.' });
         }
         if (!VALID_ROLES.has(cleanRole)) {
             return res.status(400).json({ error: 'Privilégio inválido. Utilize ADM ou User_Comum.' });
@@ -977,19 +1039,20 @@ app.post('/api/admin/users', auth.requireAdmin, async (req, res) => {
         const passwordHash = hashPassword(password);
         const result = await enqueueWrite(() =>
             dbRun(
-                `INSERT INTO users (name, email, password_hash, role, active) VALUES (?, ?, ?, ?, 1)`,
+                `INSERT INTO users (name, email, password_hash, role, active, must_change_password) VALUES (?, ?, ?, ?, 1, 1)`,
                 [cleanName, cleanEmail, passwordHash, cleanRole]
             )
         );
 
         res.status(201).json({
-            message: 'Usuário cadastrado com sucesso!',
+            message: 'Usuário cadastrado com sucesso! No primeiro acesso será exigida a troca por uma senha forte.',
             user: {
                 id: result.lastID,
                 name: cleanName,
                 email: cleanEmail,
                 role: cleanRole,
-                active: true
+                active: true,
+                must_change_password: true
             }
         });
     } catch (err) {
@@ -1047,9 +1110,19 @@ app.put('/api/admin/users/:id', auth.requireAdmin, async (req, res) => {
         await enqueueWrite(async () => {
             if (password && String(password).length >= 6) {
                 const passwordHash = hashPassword(password);
+                // Se um ADM redefinir a senha de outro usuário, exige troca de senha forte no próximo acesso
+                const forceChange = userId === req.user.id ? 0 : 1;
+                if (userId === req.user.id) {
+                    const strength = validateStrongPassword(password);
+                    if (!strength.valid) {
+                        const err = new Error(strength.error);
+                        err.statusCode = 400;
+                        throw err;
+                    }
+                }
                 await dbRun(
-                    `UPDATE users SET name = ?, email = ?, role = ?, active = ?, password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-                    [newName, newEmail, newRole, newActive, passwordHash, userId]
+                    `UPDATE users SET name = ?, email = ?, role = ?, active = ?, password_hash = ?, must_change_password = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+                    [newName, newEmail, newRole, newActive, passwordHash, forceChange, userId]
                 );
             } else {
                 await dbRun(
@@ -1073,7 +1146,7 @@ app.put('/api/admin/users/:id', auth.requireAdmin, async (req, res) => {
             }
         });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        res.status(err.statusCode || 500).json({ error: err.message });
     }
 });
 

@@ -36,6 +36,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const loginEmailInput = document.getElementById('login-email');
     const loginPasswordInput = document.getElementById('login-password');
     const loginErrorMsg = document.getElementById('login-error-msg');
+    const changePwModalOverlay = document.getElementById('change-password-modal-overlay');
+    const forceChangePwForm = document.getElementById('force-change-pw-form');
+    const modalCurrentPw = document.getElementById('modal-current-pw');
+    const modalNewPw = document.getElementById('modal-new-pw');
+    const modalConfirmPw = document.getElementById('modal-confirm-pw');
+    const modalPwRules = document.getElementById('modal-pw-rules');
+    const modalPwMatchHint = document.getElementById('modal-pw-match-hint');
+    const modalPwError = document.getElementById('modal-pw-error');
+    const modalPwSubmitBtn = document.getElementById('modal-pw-submit-btn');
+    const modalPwLogoutBtn = document.getElementById('modal-pw-logout-btn');
     const readonlyNotice = document.getElementById('readonly-notice');
     const readonlyNoticeText = document.getElementById('readonly-notice-text');
     const readonlyLoginBtn = document.getElementById('readonly-login-btn');
@@ -108,7 +118,61 @@ document.addEventListener('DOMContentLoaded', () => {
     let translationsMap = new Map(); // tech_id -> { name_pt, description_pt }
 
     function isAdminUser() {
-        return Boolean(currentUser && currentUser.role === 'ADM');
+        return Boolean(currentUser && currentUser.role === 'ADM' && !currentUser.must_change_password);
+    }
+
+    function evaluatePasswordStrength(pw) {
+        const str = pw || '';
+        const checks = {
+            minLength: str.length >= 8,
+            hasLower: /[a-z]/.test(str),
+            hasUpper: /[A-Z]/.test(str),
+            hasNumber: /[0-9]/.test(str),
+            hasSpecial: /[^A-Za-z0-9]/.test(str)
+        };
+        return { valid: Object.values(checks).every(Boolean), checks };
+    }
+
+    function updateModalPasswordValidation() {
+        const labels = {
+            minLength: 'Mínimo de 8 caracteres',
+            hasLower: 'Letra minúscula (a-z)',
+            hasUpper: 'Letra maiúscula (A-Z)',
+            hasNumber: 'Número (0-9)',
+            hasSpecial: 'Caractere especial (!@#$%&*...)'
+        };
+        const { valid, checks } = evaluatePasswordStrength(modalNewPw.value);
+        modalPwRules.querySelectorAll('li').forEach(li => {
+            const key = li.dataset.rule;
+            const ok = Boolean(checks[key]);
+            li.classList.toggle('rule-ok', ok);
+            li.textContent = `${ok ? '✓' : '✗'} ${labels[key]}`;
+        });
+
+        const hasConfirm = modalConfirmPw.value.length > 0;
+        const matches = hasConfirm && modalNewPw.value === modalConfirmPw.value;
+        if (!hasConfirm) {
+            modalPwMatchHint.textContent = '';
+        } else if (matches) {
+            modalPwMatchHint.textContent = '✓ As senhas conferem.';
+            modalPwMatchHint.style.color = '#166534';
+        } else {
+            modalPwMatchHint.textContent = '✗ As senhas não conferem.';
+            modalPwMatchHint.style.color = '#991b1b';
+        }
+
+        modalPwSubmitBtn.disabled = !(valid && matches && modalCurrentPw.value.length > 0);
+    }
+
+    function syncForcedPasswordModal() {
+        if (currentUser && currentUser.must_change_password) {
+            modalPwError.style.display = 'none';
+            modalPwError.textContent = '';
+            updateModalPasswordValidation();
+            changePwModalOverlay.style.display = 'flex';
+        } else {
+            changePwModalOverlay.style.display = 'none';
+        }
     }
 
     function computeConsolidatedStatus(teamAdherenceObj, fallbackStatus = 'nao_avaliado') {
@@ -203,6 +267,8 @@ document.addEventListener('DOMContentLoaded', () => {
             headerUserPill.style.display = 'none';
             headerAdminLink.style.display = 'none';
         }
+
+        syncForcedPasswordModal();
 
         // Atualiza permissões caso o painel lateral esteja aberto
         if (detailPanel.classList.contains('active') && currentDetailItem && currentDetailTactic) {
@@ -1193,7 +1259,50 @@ document.addEventListener('DOMContentLoaded', () => {
         flushPendingObservationSave();
         await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
         currentUser = null;
+        forceChangePwForm.reset();
         updateAuthUI();
+    });
+
+    [modalCurrentPw, modalNewPw, modalConfirmPw].forEach(input => {
+        input.addEventListener('input', updateModalPasswordValidation);
+    });
+
+    modalPwLogoutBtn.addEventListener('click', async () => {
+        await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+        currentUser = null;
+        forceChangePwForm.reset();
+        updateAuthUI();
+    });
+
+    forceChangePwForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        modalPwError.style.display = 'none';
+        modalPwSubmitBtn.disabled = true;
+        try {
+            const resp = await fetch('/api/auth/change-password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    currentPassword: modalCurrentPw.value,
+                    newPassword: modalNewPw.value,
+                    confirmPassword: modalConfirmPw.value
+                })
+            });
+            const data = await resp.json();
+            if (!resp.ok) {
+                modalPwError.textContent = data.error || 'Não foi possível alterar a senha.';
+                modalPwError.style.display = 'block';
+                updateModalPasswordValidation();
+                return;
+            }
+            currentUser = data.user;
+            forceChangePwForm.reset();
+            updateAuthUI();
+        } catch {
+            modalPwError.textContent = 'Erro de conexão com o servidor.';
+            modalPwError.style.display = 'block';
+            updateModalPasswordValidation();
+        }
     });
 
     // Language Toggle Logic

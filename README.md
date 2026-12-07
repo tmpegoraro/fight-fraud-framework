@@ -62,7 +62,7 @@ A base utilizada pelo explorador (extraída do bundle STIX 2.1 oficial `public/f
     - **Atualizar versões do MITRE F3 via STIX 2.1** (por **URL** ou **upload de arquivo `.json` local**, ideal para ambientes atrás de proxy corporativo), com simulação prévia (**Dry-Run**), **backup automático** do SQLite em `backend/backups/`, preservação integral de `adherence_v2` / `adherence_team` e tradução automática das novidades para PT-BR (com opção desmarcada por padrão para re-traduzir descrições alteradas, preservando sempre nomes PT-BR já existentes).
     - **Destacar novidades na matriz**: selo **`NOVO vX.Y`** nos cards/táticas recém-adicionados e filtro rápido **✨ Apenas Novidades** na barra superior.
     - **Histórico de Técnicas Descontinuadas**: técnicas removidas em novas versões ficam ocultas na matriz principal e acessíveis na aba *Histórico de Descontinuadas* do `/admin` com todos os status consolidados, aderência por time e observações preservadas.
-    - **Gestão de Usuários**: cadastro e gerenciamento de usuários (`Nome`, `E-mail`, `Senha` e privilégio `ADM` ou `User_Comum`).
+    - **Gestão de Usuários e Política de Senha Forte**: cadastro e gerenciamento de usuários (`Nome`, `E-mail`, `Senha` e privilégio `ADM` ou `User_Comum`). Todo usuário recém-criado (ou com senha redefinida por um ADM) recebe `must_change_password = 1` e é obrigado, no primeiro acesso, a definir uma **senha forte** (mínimo de 8 caracteres, com letras minúsculas, maiúsculas, números e caracteres especiais) antes de operar o sistema.
     - **Revisão de Traduções PT-BR**: edição direta de `name_pt` e `description_pt` pelo navegador.
 - **Painel Lateral de Detalhes e Edição**:
   - Exibe ID, tática, selo `NOVO` (quando aplicável), status consolidado (ou seletor manual quando não há times vinculados), bloco **Aderência por Time** com status e observação individual por time (máx. 255 caracteres), descrição (ENG/PT-BR), campo **Observação Geral** (máx. 255 caracteres, salvamento automático via debounce de 600 ms / blur / fechamento para usuários `ADM`), técnica pai, plataformas, links de referência e metadados dinâmicos da versão vigente.
@@ -127,7 +127,7 @@ O servidor Express inicializa automaticamente a conexão com `backend/database.s
 | `catalog_tactics` | `tactic_id` | `name`, `name_pt`, `shortname`, `sort_order`, `introduced_in_version`, `is_new`, `is_deprecated` | Catálogo dinâmico de táticas na ordem oficial STIX. |
 | `catalog_techniques` | `technique_id` | `name`, `parent_technique_id`, `description`, `platforms`, `sources`, `introduced_in_version`, `updated_in_version`, `is_new`, `is_deprecated`, `deprecated_in_version` | Catálogo dinâmico de técnicas/subtécnicas com controle de novidades e descontinuação sem apagar aderências. |
 | `catalog_tactic_techniques` | `(tactic_id, technique_id)` | `introduced_in_version`, `is_new`, `is_deprecated`, `deprecated_in_version` | Vínculos ativos e históricos entre táticas e técnicas. |
-| `users` / `sessions` | `id` / `token` | `name`, `email`, `password_hash`, `role` (`ADM` / `User_Comum`), `active`, `expires_at` | Autenticação com senha `scrypt` e sessões via cookie `HttpOnly` (`f3_session`). |
+| `users` / `sessions` | `id` / `token` | `name`, `email`, `password_hash`, `role` (`ADM` / `User_Comum`), `active`, `must_change_password`, `expires_at` | Autenticação com senha `scrypt`, troca obrigatória de senha forte no primeiro acesso e sessões via cookie `HttpOnly` (`f3_session`). |
 
 > **Nota:** O banco ainda contém a tabela legada `adherence` (criada por `backend/init_db.js`), substituída por `adherence_v2` e `adherence_team`.
 
@@ -139,7 +139,7 @@ O servidor Express inicializa automaticamente a conexão com `backend/database.s
 | `GET` | `/api/adherence` | Público | Retorna dicionário `<tactic_id>_<technique_id>` com `{ status, teams, observation, team_adherence }`. |
 | `POST` | `/api/adherence` | **ADM** | Atualiza atomicamente `adherence_v2` e `adherence_team` com recálculo automático do status consolidado. |
 | `GET` | `/api/translations` | Público | Retorna traduções PT-BR indexadas por `technique_id`. |
-| `GET` / `POST` | `/api/auth/me`, `/api/auth/login`, `/api/auth/logout` | Público | Consulta sessão atual, realiza login e encerra sessão. |
+| `GET` / `POST` | `/api/auth/me`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/change-password` | Público / Autenticado | Consulta sessão atual, realiza login, encerra sessão e executa troca de senha (exigindo senha forte: ≥ 8 caracteres, minúsculas, maiúsculas, números e caracteres especiais). |
 | `GET` | `/api/admin/overview` | **ADM** | Estatísticas do catálogo vigente, histórico de versões e lista de backups. |
 | `POST` | `/api/admin/sync/preview` | **ADM** | Simula (Dry-Run) a atualização a partir de URL ou arquivo `.json` local, retornando o diff completo. |
 | `POST` | `/api/admin/sync/apply` | **ADM** | Cria backup automático do SQLite, aplica o merge transacional e traduz novidades para PT-BR. |

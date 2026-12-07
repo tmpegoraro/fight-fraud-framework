@@ -4,6 +4,26 @@ const SESSION_COOKIE_NAME = 'f3_session';
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 horas
 const VALID_ROLES = new Set(['ADM', 'User_Comum']);
 
+function validateStrongPassword(password) {
+    const str = typeof password === 'string' ? password : '';
+    const checks = {
+        minLength: str.length >= 8,
+        hasLower: /[a-z]/.test(str),
+        hasUpper: /[A-Z]/.test(str),
+        hasNumber: /[0-9]/.test(str),
+        hasSpecial: /[^A-Za-z0-9]/.test(str)
+    };
+    const valid = Object.values(checks).every(Boolean);
+    if (!valid) {
+        return {
+            valid: false,
+            checks,
+            error: 'A senha deve ter no mínimo 8 caracteres, contendo letras minúsculas, maiúsculas, números e caracteres especiais.'
+        };
+    }
+    return { valid: true, checks };
+}
+
 function hashPassword(password) {
     const salt = crypto.randomBytes(16).toString('hex');
     const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
@@ -82,10 +102,10 @@ function createAuthHelpers({ dbGet, dbRun }) {
         const passwordHash = hashPassword(defaultPassword);
 
         await dbRun(
-            `INSERT INTO users (name, email, password_hash, role, active) VALUES (?, ?, ?, 'ADM', 1)`,
+            `INSERT INTO users (name, email, password_hash, role, active, must_change_password) VALUES (?, ?, ?, 'ADM', 1, 1)`,
             [defaultName, defaultEmail, passwordHash]
         );
-        console.log(`Usuário ADM inicial criado: ${defaultEmail} (altere a senha ou defina ADMIN_EMAIL/ADMIN_PASSWORD).`);
+        console.log(`Usuário ADM inicial criado: ${defaultEmail} (troca de senha obrigatória no primeiro acesso).`);
     }
 
     async function getSessionUser(req) {
@@ -94,7 +114,7 @@ function createAuthHelpers({ dbGet, dbRun }) {
 
         const row = await dbGet(
             `
-            SELECT u.id, u.name, u.email, u.role, u.active, s.expires_at
+            SELECT u.id, u.name, u.email, u.role, u.active, u.must_change_password, s.expires_at
             FROM sessions s
             JOIN users u ON u.id = s.user_id
             WHERE s.token = ?
@@ -113,6 +133,7 @@ function createAuthHelpers({ dbGet, dbRun }) {
             name: row.name,
             email: row.email,
             role: row.role,
+            must_change_password: Boolean(row.must_change_password),
             token
         };
     }
@@ -124,7 +145,6 @@ function createAuthHelpers({ dbGet, dbRun }) {
             `INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)`,
             [token, userId, expiresAt]
         );
-        // Limpa sessões expiradas ocasionalmente
         dbRun(`DELETE FROM sessions WHERE expires_at <= ?`, [new Date().toISOString()]).catch(() => {});
         return token;
     }
@@ -155,6 +175,12 @@ function createAuthHelpers({ dbGet, dbRun }) {
                 if (user.role !== 'ADM') {
                     return res.status(403).json({ error: 'Acesso negado. Apenas usuários com privilégio ADM podem realizar esta ação.' });
                 }
+                if (user.must_change_password) {
+                    return res.status(403).json({
+                        error: 'É obrigatório alterar sua senha no primeiro acesso antes de realizar alterações.',
+                        code: 'PASSWORD_CHANGE_REQUIRED'
+                    });
+                }
                 req.user = user;
                 next();
             })
@@ -174,6 +200,7 @@ function createAuthHelpers({ dbGet, dbRun }) {
 module.exports = {
     SESSION_COOKIE_NAME,
     VALID_ROLES,
+    validateStrongPassword,
     hashPassword,
     verifyPassword,
     extractSessionToken,

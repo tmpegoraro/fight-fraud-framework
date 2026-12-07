@@ -9,6 +9,17 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const authScreen = document.getElementById('auth-screen');
+    const forcePasswordScreen = document.getElementById('force-password-screen');
+    const forcePwUserInfo = document.getElementById('force-pw-user-info');
+    const forcePasswordForm = document.getElementById('force-password-form');
+    const forceCurrentPw = document.getElementById('force-current-pw');
+    const forceNewPw = document.getElementById('force-new-pw');
+    const forceConfirmPw = document.getElementById('force-confirm-pw');
+    const forcePwMatchHint = document.getElementById('force-pw-match-hint');
+    const forcePwError = document.getElementById('force-pw-error');
+    const forcePwSubmitBtn = document.getElementById('force-pw-submit-btn');
+    const forcePwLogoutBtn = document.getElementById('force-pw-logout-btn');
+    const adminPwRulesList = document.getElementById('admin-pw-rules');
     const forbiddenScreen = document.getElementById('forbidden-screen');
     const forbiddenUserInfo = document.getElementById('forbidden-user-info');
     const forbiddenLogoutBtn = document.getElementById('forbidden-logout-btn');
@@ -88,6 +99,84 @@ document.addEventListener('DOMContentLoaded', () => {
         el.textContent = '';
     }
 
+    function evaluatePasswordStrength(pw) {
+        const str = pw || '';
+        const checks = {
+            minLength: str.length >= 8,
+            hasLower: /[a-z]/.test(str),
+            hasUpper: /[A-Z]/.test(str),
+            hasNumber: /[0-9]/.test(str),
+            hasSpecial: /[^A-Za-z0-9]/.test(str)
+        };
+        return { valid: Object.values(checks).every(Boolean), checks };
+    }
+
+    function updateForcePasswordValidation() {
+        const ruleLabels = {
+            minLength: 'Mínimo de 8 caracteres',
+            hasLower: 'Letra minúscula (a-z)',
+            hasUpper: 'Letra maiúscula (A-Z)',
+            hasNumber: 'Número (0-9)',
+            hasSpecial: 'Caractere especial (!@#$%&*...)'
+        };
+        const { valid, checks } = evaluatePasswordStrength(forceNewPw.value);
+        adminPwRulesList.querySelectorAll('li').forEach(li => {
+            const key = li.dataset.rule;
+            const ok = Boolean(checks[key]);
+            li.classList.toggle('rule-ok', ok);
+            li.textContent = `${ok ? '✓' : '✗'} ${ruleLabels[key]}`;
+        });
+
+        const hasConfirm = forceConfirmPw.value.length > 0;
+        const matches = hasConfirm && forceNewPw.value === forceConfirmPw.value;
+        if (!hasConfirm) {
+            forcePwMatchHint.textContent = '';
+        } else if (matches) {
+            forcePwMatchHint.textContent = '✓ As senhas conferem.';
+            forcePwMatchHint.style.color = '#166534';
+        } else {
+            forcePwMatchHint.textContent = '✗ As senhas não conferem.';
+            forcePwMatchHint.style.color = '#991b1b';
+        }
+
+        forcePwSubmitBtn.disabled = !(valid && matches && forceCurrentPw.value.length > 0);
+    }
+
+    [forceCurrentPw, forceNewPw, forceConfirmPw].forEach(input => {
+        input.addEventListener('input', updateForcePasswordValidation);
+    });
+
+    forcePasswordForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        hideAlert(forcePwError);
+        forcePwSubmitBtn.disabled = true;
+        try {
+            const resp = await fetch('/api/auth/change-password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    currentPassword: forceCurrentPw.value,
+                    newPassword: forceNewPw.value,
+                    confirmPassword: forceConfirmPw.value
+                })
+            });
+            const data = await resp.json();
+            if (!resp.ok) {
+                showAlert(forcePwError, 'error', data.error || 'Não foi possível alterar a senha.');
+                updateForcePasswordValidation();
+                return;
+            }
+            forcePasswordForm.reset();
+            updateForcePasswordValidation();
+            await checkSession();
+        } catch {
+            showAlert(forcePwError, 'error', 'Erro de conexão com o servidor.');
+            updateForcePasswordValidation();
+        }
+    });
+
+    forcePwLogoutBtn.addEventListener('click', handleLogout);
+
     async function checkSession() {
         const resp = await fetch('/api/auth/me');
         const data = await resp.json();
@@ -95,13 +184,26 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (!currentUser) {
             authScreen.style.display = 'flex';
+            forcePasswordScreen.style.display = 'none';
             forbiddenScreen.style.display = 'none';
             adminApp.style.display = 'none';
             return;
         }
 
+        if (currentUser.must_change_password) {
+            authScreen.style.display = 'none';
+            forcePasswordScreen.style.display = 'flex';
+            forbiddenScreen.style.display = 'none';
+            adminApp.style.display = 'none';
+            forcePwUserInfo.textContent = `${currentUser.name} (${currentUser.email})`;
+            hideAlert(forcePwError);
+            updateForcePasswordValidation();
+            return;
+        }
+
         if (currentUser.role !== 'ADM') {
             authScreen.style.display = 'none';
+            forcePasswordScreen.style.display = 'none';
             forbiddenScreen.style.display = 'flex';
             adminApp.style.display = 'none';
             forbiddenUserInfo.textContent = `${currentUser.name} (${currentUser.email})`;
@@ -109,6 +211,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         authScreen.style.display = 'none';
+        forcePasswordScreen.style.display = 'none';
         forbiddenScreen.style.display = 'none';
         adminApp.style.display = 'block';
         adminUserBadge.textContent = `🛡️ ${currentUser.name} (ADM)`;
@@ -453,7 +556,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 <td><strong>${escapeHtml(user.name)}</strong> ${isSelf ? '<span class="pill-neutral">Você</span>' : ''}</td>
                 <td>${escapeHtml(user.email)}</td>
                 <td><span class="${user.role === 'ADM' ? 'pill-adm' : 'pill-user'}">${escapeHtml(user.role)}</span></td>
-                <td>${user.active ? '🟢 Ativo' : '⚪ Inativo'}</td>
+                <td>
+                    ${user.active ? '🟢 Ativo' : '⚪ Inativo'}
+                    ${user.must_change_password ? '<span class="pill-pending">🔑 1º acesso pendente</span>' : ''}
+                </td>
                 <td class="user-actions"></td>
             `;
 

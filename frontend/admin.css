@@ -805,3 +805,39 @@ body {
 .status-implantacao { background: #dbeafe; color: #1e40af; }
 .status-nao_aplicavel { background: #f1f5f9; color: #475569; }
 .status-nao_avaliado { background: #e2e8f0; color: #334155; }
+
+
+/* Password Strength Checklist */
+.pw-rules-list {
+    list-style: none;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 0.65rem 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.78rem;
+}
+
+.pw-rules-list li {
+    color: #991b1b;
+    font-weight: 500;
+}
+
+.pw-rules-list li.rule-ok {
+    color: #166534;
+    font-weight: 600;
+}
+
+.pill-pending {
+    display: inline-block;
+    margin-left: 0.35rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fcd34d;
+}

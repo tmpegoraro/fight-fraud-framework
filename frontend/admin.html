@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/admin.css?v=2">
+    <link rel="stylesheet" href="/admin.css?v=3">
 </head>
 <body>
     <!-- Tela de Login -->
@@ -37,6 +37,50 @@
 
             <div class="auth-footer">
                 <a href="/index.html" class="link-back">← Voltar para a Matriz F3</a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Tela de Troca Obrigatória de Senha (Primeiro Acesso) -->
+    <section id="force-password-screen" class="auth-screen" style="display: none;">
+        <div class="auth-card">
+            <div class="auth-header">
+                <div class="auth-brand">
+                    <img src="/logo_Sicredi.png" alt="Logo Sicredi" class="brand-logo">
+                    <div class="brand-icon">F3</div>
+                </div>
+                <h1>Troca de Senha Obrigatória</h1>
+                <p id="force-pw-user-info">Defina sua nova senha forte para continuar</p>
+            </div>
+
+            <form id="force-password-form" class="auth-form">
+                <p class="muted">Por segurança, no primeiro acesso (ou após redefinição) é obrigatório cadastrar uma nova senha forte.</p>
+                <div class="form-group">
+                    <label for="force-current-pw">Senha Atual (inicial)</label>
+                    <input type="password" id="force-current-pw" required autocomplete="current-password" placeholder="Digite sua senha atual">
+                </div>
+                <div class="form-group">
+                    <label for="force-new-pw">Nova Senha Forte</label>
+                    <input type="password" id="force-new-pw" required autocomplete="new-password" placeholder="Crie uma senha forte">
+                </div>
+                <ul class="pw-rules-list" id="admin-pw-rules">
+                    <li data-rule="minLength">✗ Mínimo de 8 caracteres</li>
+                    <li data-rule="hasLower">✗ Letra minúscula (a-z)</li>
+                    <li data-rule="hasUpper">✗ Letra maiúscula (A-Z)</li>
+                    <li data-rule="hasNumber">✗ Número (0-9)</li>
+                    <li data-rule="hasSpecial">✗ Caractere especial (!@#$%&amp;*...)</li>
+                </ul>
+                <div class="form-group">
+                    <label for="force-confirm-pw">Confirmar Nova Senha</label>
+                    <input type="password" id="force-confirm-pw" required autocomplete="new-password" placeholder="Repita a nova senha">
+                    <small id="force-pw-match-hint" class="muted"></small>
+                </div>
+                <div id="force-pw-error" class="alert alert-error" style="display: none;"></div>
+                <button type="submit" class="btn btn-primary btn-full" id="force-pw-submit-btn" disabled>Salvar Nova Senha e Continuar</button>
+            </form>
+
+            <div class="auth-footer">
+                <button id="force-pw-logout-btn" class="btn btn-secondary btn-sm" type="button">Sair / Trocar de Conta</button>
             </div>
         </div>
     </section>
@@ -202,7 +246,7 @@
             <section id="tab-users" class="tab-panel">
                 <div class="panel-card">
                     <h2>Cadastrar Novo Usuário</h2>
-                    <p class="muted">Usuários <strong>ADM</strong> podem atualizar aderências na matriz, sincronizar versões, editar traduções e gerenciar usuários. Usuários <strong>User_Comum</strong> possuem acesso de visualização.</p>
+                    <p class="muted">Usuários <strong>ADM</strong> podem atualizar aderências na matriz, sincronizar versões, editar traduções e gerenciar usuários. Usuários <strong>User_Comum</strong> possuem acesso de visualização. <strong>No primeiro acesso</strong>, todo usuário cadastrado deverá trocar a senha inicial por uma <strong>senha forte</strong> (minúsculas, maiúsculas, números e caracteres especiais).</p>
 
                     <form id="create-user-form" class="user-form-grid">
                         <div class="form-group">
@@ -280,6 +324,6 @@
         </main>
     </div>
 
-    <script src="/admin.js?v=1"></script>
+    <script src="/admin.js?v=2"></script>
 </body>
 </html>
