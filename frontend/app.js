@@ -1,4 +1,24 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const AVAILABLE_TEAMS = [
+        'Cartões',
+        'Canais',
+        'Uso Ilícito',
+        'Onboarding',
+        'Compliance',
+        'Conta Corrente'
+    ];
+
+    const STATUS_OPTIONS = [
+        { value: 'nao_avaliado', label: 'Não Avaliado', shortLabel: 'Não Avaliado' },
+        { value: 'aderente', label: '🟢 Aderente', shortLabel: 'Aderente' },
+        { value: 'parcial', label: '🟡 Parcialmente aderente', shortLabel: 'Parcialmente aderente' },
+        { value: 'nao_aderente', label: '🔴 Não aderente', shortLabel: 'Não aderente' },
+        { value: 'implantacao', label: '🔵 Em implantação', shortLabel: 'Em implantação' },
+        { value: 'nao_aplicavel', label: '⚪ Não aplicável', shortLabel: 'Não aplicável' }
+    ];
+
+    const STATUS_MAP = Object.fromEntries(STATUS_OPTIONS.map(opt => [opt.value, opt]));
+
     // DOM Elements
     const loadingEl = document.getElementById('loading');
     const matrixWrapper = document.querySelector('.matrix-wrapper');
@@ -20,6 +40,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const detailSourcesContainer = document.getElementById('detail-sources-container');
     const detailSources = document.getElementById('detail-sources');
     const detailAdherence = document.getElementById('detail-adherence');
+    const detailTeamsContainer = document.getElementById('detail-teams');
+    const adherenceConsolidatedTag = document.getElementById('adherence-consolidated-tag');
+    const consolidatedStatusDisplay = document.getElementById('consolidated-status-display');
+    const consolidatedStatusBadge = document.getElementById('consolidated-status-badge');
+    const consolidatedStatusHint = document.getElementById('consolidated-status-hint');
     const adherenceFeedback = document.getElementById('adherence-save-feedback');
     const detailObservation = document.getElementById('detail-observation');
     const observationCounter = document.getElementById('observation-counter');
@@ -40,7 +65,10 @@ document.addEventListener('DOMContentLoaded', () => {
     
     let currentDetailItem = null;
     let currentDetailTactic = null;
+    let panelTeamAdherence = {};
+    let panelManualStatus = 'nao_avaliado';
     let observationSaveTimer = null;
+    let pendingObservationFeedbackEl = null;
     let currentStatusFilter = 'todos';
     let currentTeamFilter = 'todos';
     let currentLanguage = 'ENG';
@@ -49,8 +77,80 @@ document.addEventListener('DOMContentLoaded', () => {
     // Data Storage
     let tacticsMap = new Map(); // id -> { id, name, items: [] }
     let techniquesMap = new Map(); // tech_id -> item_data
-    let adherenceMap = new Map(); // tech_id -> status
-    let translationsMap = new Map(); // tech_id -> description_pt
+    let adherenceMap = new Map(); // `${tactic_id}_${technique_id}` -> { status, teams, observation, team_adherence }
+    let translationsMap = new Map(); // tech_id -> { name_pt, description_pt }
+
+    // Regra de Consolidação Opção A (Cobertura Agregada):
+    // Ignora nao_aplicavel no cálculo (a menos que todos sejam nao_aplicavel);
+    // mistura de status avaliados resulta em 'parcial'.
+    function computeConsolidatedStatus(teamAdherenceObj, fallbackStatus = 'nao_avaliado') {
+        const entries = teamAdherenceObj ? Object.values(teamAdherenceObj) : [];
+        if (entries.length === 0) {
+            return STATUS_MAP[fallbackStatus] ? fallbackStatus : 'nao_avaliado';
+        }
+
+        const statuses = entries.map(e => (STATUS_MAP[e.status] ? e.status : 'nao_avaliado'));
+        const applicable = statuses.filter(s => s !== 'nao_aplicavel');
+        if (applicable.length === 0) {
+            return 'nao_aplicavel';
+        }
+
+        const evaluated = applicable.filter(s => s !== 'nao_avaliado');
+        if (evaluated.length === 0) {
+            return 'nao_avaliado';
+        }
+
+        const uniqueEval = new Set(evaluated);
+        if (uniqueEval.size === 1) {
+            const only = [...uniqueEval][0];
+            if (only === 'aderente' && evaluated.length < applicable.length) {
+                return 'parcial';
+            }
+            return only;
+        }
+
+        return 'parcial';
+    }
+
+    function cloneTeamAdherence(teamAdherenceObj) {
+        const copy = {};
+        if (!teamAdherenceObj || typeof teamAdherenceObj !== 'object') return copy;
+        for (const [team, val] of Object.entries(teamAdherenceObj)) {
+            copy[team] = {
+                status: STATUS_MAP[val?.status] ? val.status : 'nao_avaliado',
+                observation: (val?.observation || '').slice(0, 255)
+            };
+        }
+        return copy;
+    }
+
+    function getOrderedTeamNames(teamAdherenceObj) {
+        if (!teamAdherenceObj) return [];
+        const keys = Object.keys(teamAdherenceObj);
+        const known = AVAILABLE_TEAMS.filter(t => Object.prototype.hasOwnProperty.call(teamAdherenceObj, t));
+        const extra = keys.filter(t => !AVAILABLE_TEAMS.includes(t)).sort();
+        return [...known, ...extra];
+    }
+
+    function getAdherenceRecord(tacticId, techniqueId) {
+        const key = `${tacticId}_${techniqueId}`;
+        return adherenceMap.get(key) || {
+            status: 'nao_avaliado',
+            teams: '',
+            observation: '',
+            team_adherence: {}
+        };
+    }
+
+    // Status efetivo do card de acordo com o filtro de time ativo
+    function getEffectiveStatus(adData) {
+        const teamAdherence = adData.team_adherence || {};
+        if (currentTeamFilter !== 'todos') {
+            const teamData = teamAdherence[currentTeamFilter];
+            return teamData ? (teamData.status || 'nao_avaliado') : 'nao_avaliado';
+        }
+        return computeConsolidatedStatus(teamAdherence, adData.status || 'nao_avaliado');
+    }
 
     // 1. Fetch and Parse CSV
     Papa.parse('f3_matrix_export.csv', {
@@ -76,14 +176,29 @@ document.addEventListener('DOMContentLoaded', () => {
             const response = await fetch('/api/adherence');
             const data = await response.json();
             for (const [key, value] of Object.entries(data)) {
-                // Se a API antiga ainda retornar só string, a gente converte.
                 if (typeof value === 'string') {
-                    adherenceMap.set(key, { status: value, teams: '', observation: '' });
-                } else {
                     adherenceMap.set(key, {
-                        status: value.status || 'nao_avaliado',
-                        teams: value.teams || '',
-                        observation: value.observation || ''
+                        status: value,
+                        teams: '',
+                        observation: '',
+                        team_adherence: {}
+                    });
+                } else {
+                    let teamAdherence = cloneTeamAdherence(value.team_adherence);
+                    // Fallback caso venha payload legado apenas com teams CSV
+                    if (Object.keys(teamAdherence).length === 0 && value.teams) {
+                        const fallbackStatus = value.status || 'nao_avaliado';
+                        value.teams.split(',').map(t => t.trim()).filter(Boolean).forEach(team => {
+                            teamAdherence[team] = { status: fallbackStatus, observation: '' };
+                        });
+                    }
+                    const consolidated = computeConsolidatedStatus(teamAdherence, value.status || 'nao_avaliado');
+                    const teamsCsv = Object.keys(teamAdherence).join(',');
+                    adherenceMap.set(key, {
+                        status: consolidated,
+                        teams: teamsCsv,
+                        observation: value.observation || '',
+                        team_adherence: teamAdherence
                     });
                 }
             }
@@ -142,7 +257,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 2. Process Data
     function processData(data) {
-        // First pass: extract all unique tactics
         data.forEach(row => {
             if (!row.tactic_id) return;
             
@@ -159,34 +273,27 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
             
-            // Store technique in a global map
             techniquesMap.set(row.technique_id, row);
         });
 
-        // Second pass: assign techniques/subtechniques to tactics
         data.forEach(row => {
             if (!row.tactic_id) return;
-            
             const t_ids = row.tactic_id.split(',').map(s => s.trim());
-            
             t_ids.forEach(tid => {
                 const tactic = tacticsMap.get(tid);
                 tactic.items.push(row);
             });
         });
 
-        // Sort items in each tactic: parent techniques first, then subtechniques under their parent
         tacticsMap.forEach(tactic => {
             const sorted = [];
             const parents = tactic.items.filter(i => !i.parent_technique_id);
             const subs = tactic.items.filter(i => i.parent_technique_id);
 
-            // Sort parents alphabetically by name or ID
             parents.sort((a, b) => a.technique_name.localeCompare(b.technique_name));
 
             parents.forEach(p => {
                 sorted.push(p);
-                // Find and append subtechniques for this parent
                 const children = subs.filter(s => s.parent_technique_id === p.technique_id);
                 children.sort((a, b) => a.technique_id.localeCompare(b.technique_id));
                 sorted.push(...children);
@@ -196,11 +303,50 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Cria mini-indicadores coloridos por time no rodapé do card (apenas quando houver > 1 time)
+    function createCardTeamIndicators(adData) {
+        const teamAdherence = adData.team_adherence || {};
+        const teamNames = getOrderedTeamNames(teamAdherence);
+        if (teamNames.length <= 1) {
+            return null;
+        }
+
+        const container = document.createElement('div');
+        container.className = 'card-team-indicators';
+
+        teamNames.forEach(team => {
+            const info = teamAdherence[team] || { status: 'nao_avaliado', observation: '' };
+            const status = STATUS_MAP[info.status] ? info.status : 'nao_avaliado';
+            const statusLabel = STATUS_MAP[status].shortLabel;
+
+            const pill = document.createElement('span');
+            pill.className = `card-team-pill team-status-${status}`;
+            if (currentTeamFilter === team) {
+                pill.classList.add('is-filtered');
+            }
+            pill.title = info.observation
+                ? `${team}: ${statusLabel} — ${info.observation}`
+                : `${team}: ${statusLabel}`;
+
+            const dot = document.createElement('span');
+            dot.className = 'team-status-dot';
+
+            const label = document.createElement('span');
+            label.className = 'team-pill-name';
+            label.textContent = team;
+
+            pill.appendChild(dot);
+            pill.appendChild(label);
+            container.appendChild(pill);
+        });
+
+        return container;
+    }
+
     // 3. Render Matrix
     function renderMatrix() {
         matrixContainer.innerHTML = '';
         
-        // Ordem oficial das táticas conforme o site do MITRE F3
         const tacticOrder = [
             "Reconnaissance",
             "Resource Development",
@@ -212,37 +358,34 @@ document.addEventListener('DOMContentLoaded', () => {
             "Monetization"
         ];
 
-        // Convert Map to array and sort by the predefined order
         const tacticsList = Array.from(tacticsMap.values()).sort((a, b) => {
             let indexA = tacticOrder.indexOf(a.name);
             let indexB = tacticOrder.indexOf(b.name);
-            
-            // Caso alguma tática não esteja na lista, joga pro final
             if (indexA === -1) indexA = 999;
             if (indexB === -1) indexB = 999;
-            
             return indexA - indexB;
         });
 
         tacticsList.forEach(tactic => {
-            // Helper de filtro por status e time
             function itemMatchesFilter(item) {
-                const key = `${tactic.id}_${item.technique_id}`;
-                const adData = adherenceMap.get(key) || {};
-                const status = adData.status || 'nao_avaliado';
-                const teamsStr = adData.teams || '';
-                
-                const matchStatus = currentStatusFilter === 'todos' || status === currentStatusFilter;
-                const itemTeams = teamsStr.split(',').map(t => t.trim()).filter(Boolean);
-                const matchTeam = currentTeamFilter === 'todos' || itemTeams.includes(currentTeamFilter);
-                return matchStatus && matchTeam;
+                const adData = getAdherenceRecord(tactic.id, item.technique_id);
+                const teamAdherence = adData.team_adherence || {};
+                const matchTeam =
+                    currentTeamFilter === 'todos' ||
+                    Object.prototype.hasOwnProperty.call(teamAdherence, currentTeamFilter);
+                if (!matchTeam) return false;
+
+                const effectiveStatus = getEffectiveStatus(adData);
+                const matchStatus =
+                    currentStatusFilter === 'todos' ||
+                    effectiveStatus === currentStatusFilter;
+
+                return matchStatus;
             }
 
-            // Separa pais e subtécnicas desta tática
             const parents = tactic.items.filter(i => !i.parent_technique_id);
             const allSubs = tactic.items.filter(i => i.parent_technique_id);
 
-            // Agrupa os itens da tática por técnica pai
             const groups = [];
             let totalTechniquesCount = 0;
 
@@ -251,7 +394,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 const parentMatches = itemMatchesFilter(p);
                 const matchingChildren = children.filter(itemMatchesFilter);
 
-                // Se nem o pai nem nenhuma das filhas combinam com o filtro ativo, não exibe o grupo
                 if (!parentMatches && matchingChildren.length === 0) {
                     return;
                 }
@@ -263,26 +405,29 @@ document.addEventListener('DOMContentLoaded', () => {
                     parentMatches: parentMatches
                 });
 
-                totalTechniquesCount++; // conta técnica pai
-                totalTechniquesCount += matchingChildren.length; // conta filhas visíveis
+                totalTechniquesCount++;
+                totalTechniquesCount += matchingChildren.length;
             });
 
-            if (groups.length === 0) return; // Oculta a coluna se não houver itens correspondentes
+            if (groups.length === 0) return;
             
             const col = document.createElement('div');
             col.className = 'tactic-column';
             
-            // Header
             const header = document.createElement('div');
             header.className = 'tactic-header';
-            header.innerHTML = `
-                <div class="tactic-name">${getTacticName(tactic.name)}</div>
-                <div class="tactic-id">${tactic.id}</div>
-                <div class="tactic-count">${totalTechniquesCount} técnicas</div>
-            `;
+            const nameEl = document.createElement('div');
+            nameEl.className = 'tactic-name';
+            nameEl.textContent = getTacticName(tactic.name);
+            const idEl = document.createElement('div');
+            idEl.className = 'tactic-id';
+            idEl.textContent = tactic.id;
+            const countEl = document.createElement('div');
+            countEl.className = 'tactic-count';
+            countEl.textContent = `${totalTechniquesCount} técnicas`;
+            header.append(nameEl, idEl, countEl);
             col.appendChild(header);
             
-            // List
             const list = document.createElement('div');
             list.className = 'techniques-list';
             
@@ -302,35 +447,50 @@ document.addEventListener('DOMContentLoaded', () => {
                 const parentCard = document.createElement('div');
                 parentCard.className = 'technique-card';
 
-                const pKey = `${tactic.id}_${p.technique_id}`;
-                const pAdData = adherenceMap.get(pKey) || {};
-                const pStatus = pAdData.status || 'nao_avaliado';
+                const pAdData = getAdherenceRecord(tactic.id, p.technique_id);
+                const pStatus = getEffectiveStatus(pAdData);
                 parentCard.classList.add(`status-${pStatus}`);
 
-                // Corpo do Card Pai
                 const cardBody = document.createElement('div');
                 cardBody.className = 'technique-card-body';
-                cardBody.innerHTML = `
-                    <div class="technique-name">${getTechniqueName(p)}</div>
-                    <div class="technique-id">${p.technique_id}</div>
-                `;
+
+                const techNameEl = document.createElement('div');
+                techNameEl.className = 'technique-name';
+                techNameEl.textContent = getTechniqueName(p);
+
+                const techIdEl = document.createElement('div');
+                techIdEl.className = 'technique-id';
+                techIdEl.textContent = p.technique_id;
+
+                cardBody.append(techNameEl, techIdEl);
+
+                const pIndicators = createCardTeamIndicators(pAdData);
+                if (pIndicators) {
+                    cardBody.appendChild(pIndicators);
+                }
+
                 cardBody.addEventListener('click', () => openDetailPanel(tactic, p));
                 parentCard.appendChild(cardBody);
 
-                // Se tiver subtécnicas, adiciona a aba de alternância (estilo MITRE tab)
                 if (hasSubs) {
                     const visibleSubCount = group.matchingChildren.length;
                     const toggleBtn = document.createElement('button');
                     toggleBtn.className = 'subtech-toggle-btn';
                     toggleBtn.type = 'button';
                     toggleBtn.title = isCollapsed ? `Expandir ${visibleSubCount} subtécnica(s)` : `Recolher ${visibleSubCount} subtécnica(s)`;
-                    toggleBtn.innerHTML = `
-                        <span class="toggle-symbol">${isCollapsed ? '+' : '−'}</span>
-                        <span class="toggle-count">${visibleSubCount}</span>
-                    `;
+
+                    const symbolSpan = document.createElement('span');
+                    symbolSpan.className = 'toggle-symbol';
+                    symbolSpan.textContent = isCollapsed ? '+' : '−';
+
+                    const countSpan = document.createElement('span');
+                    countSpan.className = 'toggle-count';
+                    countSpan.textContent = String(visibleSubCount);
+
+                    toggleBtn.append(symbolSpan, countSpan);
 
                     toggleBtn.addEventListener('click', (e) => {
-                        e.stopPropagation(); // Evita abrir o painel lateral ao clicar no botão de expandir/recolher
+                        e.stopPropagation();
                         if (collapsedParentKeys.has(groupKey)) {
                             collapsedParentKeys.delete(groupKey);
                         } else {
@@ -345,7 +505,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 groupContainer.appendChild(parentCard);
 
-                // Container da Árvore de Subtécnicas
                 if (hasSubs && group.matchingChildren.length > 0) {
                     const subContainer = document.createElement('div');
                     subContainer.className = 'subtechniques-container';
@@ -354,16 +513,28 @@ document.addEventListener('DOMContentLoaded', () => {
                         const childCard = document.createElement('div');
                         childCard.className = 'subtechnique-card';
                         
-                        const cKey = `${tactic.id}_${child.technique_id}`;
-                        const cAdData = adherenceMap.get(cKey) || {};
-                        const cStatus = cAdData.status || 'nao_avaliado';
+                        const cAdData = getAdherenceRecord(tactic.id, child.technique_id);
+                        const cStatus = getEffectiveStatus(cAdData);
                         childCard.classList.add(`status-${cStatus}`);
 
-                        childCard.innerHTML = `
-                            <div class="subtechnique-badge">↳ SUBTÉCNICA</div>
-                            <div class="subtechnique-name">${getTechniqueName(child)}</div>
-                            <div class="technique-id">${child.technique_id}</div>
-                        `;
+                        const badge = document.createElement('div');
+                        badge.className = 'subtechnique-badge';
+                        badge.textContent = '↳ SUBTÉCNICA';
+
+                        const subName = document.createElement('div');
+                        subName.className = 'subtechnique-name';
+                        subName.textContent = getTechniqueName(child);
+
+                        const subId = document.createElement('div');
+                        subId.className = 'technique-id';
+                        subId.textContent = child.technique_id;
+
+                        childCard.append(badge, subName, subId);
+
+                        const cIndicators = createCardTeamIndicators(cAdData);
+                        if (cIndicators) {
+                            childCard.appendChild(cIndicators);
+                        }
 
                         childCard.addEventListener('click', () => openDetailPanel(tactic, child));
                         subContainer.appendChild(childCard);
@@ -392,14 +563,12 @@ document.addEventListener('DOMContentLoaded', () => {
         
         detailDescription.textContent = item.description || 'Nenhuma descrição fornecida.';
         
-        // Handle Translation view
         const tr = translationsMap.get(item.technique_id);
         const ptText = (tr && tr.description_pt) ? tr.description_pt : (item.description || 'Nenhuma descrição fornecida.');
         descPtReadonly.textContent = ptText;
         
         updateLanguageView();
         
-        // Parent Technique
         if (item.parent_technique_id) {
             const parent = techniquesMap.get(item.parent_technique_id);
             if (parent) {
@@ -413,7 +582,6 @@ document.addEventListener('DOMContentLoaded', () => {
             detailParentContainer.style.display = 'none';
         }
 
-        // Platforms
         if (item.platforms) {
             detailPlatforms.textContent = item.platforms;
             detailPlatformsContainer.style.display = 'block';
@@ -421,14 +589,18 @@ document.addEventListener('DOMContentLoaded', () => {
             detailPlatformsContainer.style.display = 'none';
         }
 
-        // Sources
         if (item.sources) {
             detailSources.innerHTML = '';
             const urls = item.sources.split(',').map(s => s.trim());
             urls.forEach(url => {
-                if(!url) return;
+                if (!url) return;
                 const li = document.createElement('li');
-                li.innerHTML = `<a href="${url}" target="_blank">${url}</a>`;
+                const a = document.createElement('a');
+                a.href = url;
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                a.textContent = url;
+                li.appendChild(a);
                 detailSources.appendChild(li);
             });
             detailSourcesContainer.style.display = 'block';
@@ -437,21 +609,218 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function updateConsolidatedStatusUI() {
+        const teamNames = getOrderedTeamNames(panelTeamAdherence);
+        const hasTeams = teamNames.length > 0;
+
+        if (hasTeams) {
+            const consolidated = computeConsolidatedStatus(panelTeamAdherence, panelManualStatus);
+            const meta = STATUS_MAP[consolidated] || STATUS_MAP.nao_avaliado;
+            const ignoredNaCount = teamNames.filter(t => panelTeamAdherence[t].status === 'nao_aplicavel').length;
+            const totalTeams = teamNames.length;
+
+            adherenceConsolidatedTag.style.display = 'inline-block';
+            consolidatedStatusDisplay.style.display = 'block';
+            detailAdherence.style.display = 'none';
+
+            consolidatedStatusBadge.className = `consolidated-status-badge status-${consolidated}`;
+            consolidatedStatusBadge.textContent = meta.label;
+
+            const teamWord = totalTeams === 1 ? '1 time' : `${totalTeams} times`;
+            let hintText = `Calculado automaticamente a partir de ${teamWord}`;
+            if (ignoredNaCount > 0 && ignoredNaCount < totalTeams) {
+                hintText += ` (${ignoredNaCount} marcado como Não aplicável ignorado no cálculo)`;
+            }
+            consolidatedStatusHint.textContent = hintText;
+        } else {
+            adherenceConsolidatedTag.style.display = 'none';
+            consolidatedStatusDisplay.style.display = 'none';
+            detailAdherence.style.display = 'block';
+            detailAdherence.value = panelManualStatus;
+        }
+    }
+
+    function renderTeamAdherenceControls() {
+        detailTeamsContainer.innerHTML = '';
+
+        const allTeams = [
+            ...AVAILABLE_TEAMS,
+            ...Object.keys(panelTeamAdherence).filter(t => !AVAILABLE_TEAMS.includes(t)).sort()
+        ];
+
+        allTeams.forEach(team => {
+            const isAssigned = Object.prototype.hasOwnProperty.call(panelTeamAdherence, team);
+            const teamData = isAssigned ? panelTeamAdherence[team] : null;
+            const teamStatus = teamData ? teamData.status : 'nao_avaliado';
+            const teamObs = teamData ? (teamData.observation || '') : '';
+
+            const itemEl = document.createElement('div');
+            itemEl.className = 'team-adherence-item';
+            if (isAssigned) {
+                itemEl.classList.add('is-selected', `team-item-status-${teamStatus}`);
+            }
+
+            const rowEl = document.createElement('div');
+            rowEl.className = 'team-adherence-row';
+
+            const labelEl = document.createElement('label');
+            labelEl.className = 'team-checkbox-label';
+
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.value = team;
+            checkbox.checked = isAssigned;
+
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = team;
+
+            labelEl.append(checkbox, nameSpan);
+            rowEl.appendChild(labelEl);
+
+            if (isAssigned) {
+                const selectEl = document.createElement('select');
+                selectEl.className = `team-status-select status-select-${teamStatus}`;
+                selectEl.setAttribute('aria-label', `Status de aderência para ${team}`);
+
+                STATUS_OPTIONS.forEach(opt => {
+                    const optionEl = document.createElement('option');
+                    optionEl.value = opt.value;
+                    optionEl.textContent = opt.label;
+                    if (opt.value === teamStatus) {
+                        optionEl.selected = true;
+                    }
+                    selectEl.appendChild(optionEl);
+                });
+
+                selectEl.addEventListener('change', () => {
+                    panelTeamAdherence[team].status = selectEl.value;
+                    itemEl.className = `team-adherence-item is-selected team-item-status-${selectEl.value}`;
+                    selectEl.className = `team-status-select status-select-${selectEl.value}`;
+                    updateConsolidatedStatusUI();
+                    saveAdherenceData();
+                });
+
+                rowEl.appendChild(selectEl);
+            } else {
+                const unassignedSpan = document.createElement('span');
+                unassignedSpan.className = 'team-unassigned-label';
+                unassignedSpan.textContent = 'Não atribuído';
+                rowEl.appendChild(unassignedSpan);
+            }
+
+            checkbox.addEventListener('change', () => {
+                if (checkbox.checked) {
+                    const hadNoTeams = Object.keys(panelTeamAdherence).length === 0;
+                    const initialStatus = hadNoTeams && panelManualStatus !== 'nao_avaliado'
+                        ? panelManualStatus
+                        : 'nao_avaliado';
+                    panelTeamAdherence[team] = {
+                        status: initialStatus,
+                        observation: ''
+                    };
+                } else {
+                    const prevConsolidated = computeConsolidatedStatus(panelTeamAdherence, panelManualStatus);
+                    delete panelTeamAdherence[team];
+                    if (Object.keys(panelTeamAdherence).length === 0) {
+                        panelManualStatus = prevConsolidated;
+                    }
+                }
+                renderTeamAdherenceControls();
+                updateConsolidatedStatusUI();
+                saveAdherenceData();
+            });
+
+            itemEl.appendChild(rowEl);
+
+            // Observação individual por time (exibida quando o time está vinculado)
+            if (isAssigned) {
+                const obsBox = document.createElement('div');
+                obsBox.className = 'team-observation-box';
+
+                const obsTextarea = document.createElement('textarea');
+                obsTextarea.className = 'team-observation-textarea';
+                obsTextarea.maxLength = 255;
+                obsTextarea.rows = 2;
+                obsTextarea.placeholder = `Observação de ${team} (máx. 255 caracteres)...`;
+                obsTextarea.value = teamObs;
+
+                const obsFooter = document.createElement('div');
+                obsFooter.className = 'team-observation-footer';
+
+                const obsCounter = document.createElement('span');
+                obsCounter.className = 'observation-counter';
+                obsCounter.textContent = `${teamObs.length}/255`;
+
+                const obsFeedback = document.createElement('span');
+                obsFeedback.className = 'save-feedback';
+
+                obsTextarea.addEventListener('input', () => {
+                    const val = obsTextarea.value.slice(0, 255);
+                    panelTeamAdherence[team].observation = val;
+                    obsCounter.textContent = `${val.length}/255`;
+                    scheduleObservationSave(obsFeedback);
+                });
+
+                obsTextarea.addEventListener('blur', () => {
+                    flushPendingObservationSave(obsFeedback);
+                });
+
+                obsFooter.append(obsCounter, obsFeedback);
+                obsBox.append(obsTextarea, obsFooter);
+                itemEl.appendChild(obsBox);
+            }
+
+            detailTeamsContainer.appendChild(itemEl);
+        });
+    }
+
     function updateObservationCounter() {
         const len = detailObservation.value.length;
         observationCounter.textContent = `${len}/255`;
     }
 
-    function flushPendingObservationSave() {
+    function hasUnsavedObservationChanges() {
+        if (!currentDetailItem || !currentDetailTactic) return false;
+        const saved = getAdherenceRecord(currentDetailTactic.id, currentDetailItem.technique_id);
+
+        const currentGeneralObs = detailObservation.value.slice(0, 255);
+        const savedGeneralObs = (saved.observation || '').slice(0, 255);
+        if (currentGeneralObs !== savedGeneralObs) {
+            return true;
+        }
+
+        const savedTeams = saved.team_adherence || {};
+        for (const [team, data] of Object.entries(panelTeamAdherence)) {
+            const curObs = (data.observation || '').slice(0, 255);
+            const prevObs = (savedTeams[team]?.observation || '').slice(0, 255);
+            if (curObs !== prevObs) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function scheduleObservationSave(feedbackEl) {
+        if (observationSaveTimer) {
+            clearTimeout(observationSaveTimer);
+        }
+        pendingObservationFeedbackEl = feedbackEl;
+        observationSaveTimer = setTimeout(() => {
+            observationSaveTimer = null;
+            flushPendingObservationSave(feedbackEl);
+        }, 600);
+    }
+
+    function flushPendingObservationSave(feedbackEl = pendingObservationFeedbackEl || observationSaveFeedback) {
         if (observationSaveTimer) {
             clearTimeout(observationSaveTimer);
             observationSaveTimer = null;
         }
+        pendingObservationFeedbackEl = null;
+
         if (!currentDetailItem || !currentDetailTactic) return;
-        const key = `${currentDetailTactic.id}_${currentDetailItem.technique_id}`;
-        const savedObs = (adherenceMap.get(key)?.observation || '').slice(0, 255);
-        if (detailObservation.value.slice(0, 255) !== savedObs) {
-            saveAdherenceData({ skipRenderMatrix: true, feedbackEl: observationSaveFeedback });
+        if (hasUnsavedObservationChanges()) {
+            saveAdherenceData({ skipRenderMatrix: true, feedbackEl });
         }
     }
 
@@ -461,15 +830,9 @@ document.addEventListener('DOMContentLoaded', () => {
         currentDetailItem = item;
         currentDetailTactic = tactic;
         
-        const key = `${tactic.id}_${item.technique_id}`;
-        const adData = adherenceMap.get(key) || {};
-        detailAdherence.value = adData.status || 'nao_avaliado';
-        
-        const teamsStr = adData.teams || '';
-        const selectedTeams = teamsStr.split(',').filter(Boolean);
-        document.querySelectorAll('#detail-teams input[type="checkbox"]').forEach(cb => {
-            cb.checked = selectedTeams.includes(cb.value);
-        });
+        const adData = getAdherenceRecord(tactic.id, item.technique_id);
+        panelTeamAdherence = cloneTeamAdherence(adData.team_adherence);
+        panelManualStatus = adData.status || 'nao_avaliado';
 
         detailObservation.value = (adData.observation || '').slice(0, 255);
         updateObservationCounter();
@@ -477,6 +840,8 @@ document.addEventListener('DOMContentLoaded', () => {
         adherenceFeedback.textContent = '';
         observationSaveFeedback.textContent = '';
         
+        renderTeamAdherenceControls();
+        updateConsolidatedStatusUI();
         updateDetailPanelContent();
 
         panelOverlay.classList.add('active');
@@ -494,16 +859,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function saveAdherenceData({ skipRenderMatrix = false, feedbackEl = adherenceFeedback } = {}) {
         if (!currentDetailItem || !currentDetailTactic) return;
-        const newStatus = detailAdherence.value;
-        const selectedTeams = Array.from(document.querySelectorAll('#detail-teams input[type="checkbox"]:checked')).map(cb => cb.value).join(',');
-        const observation = detailObservation.value.slice(0, 255);
-        
+
+        // Captura snapshot síncrono para evitar race condition ao trocar de card
         const techId = currentDetailItem.technique_id;
         const tacticId = currentDetailTactic.id;
         const key = `${tacticId}_${techId}`;
-        
-        feedbackEl.textContent = 'Salvando...';
-        feedbackEl.style.color = '#666';
+        const teamSnapshot = cloneTeamAdherence(panelTeamAdherence);
+        const manualStatusSnapshot = panelManualStatus;
+        const observationSnapshot = detailObservation.value.slice(0, 255);
+        const consolidatedSnapshot = computeConsolidatedStatus(teamSnapshot, manualStatusSnapshot);
+        const teamsCsvSnapshot = getOrderedTeamNames(teamSnapshot).join(',');
+
+        const isSamePanelOpen = () =>
+            currentDetailItem &&
+            currentDetailTactic &&
+            currentDetailItem.technique_id === techId &&
+            currentDetailTactic.id === tacticId;
+
+        if (feedbackEl && isSamePanelOpen()) {
+            feedbackEl.textContent = 'Salvando...';
+            feedbackEl.style.color = '#666';
+        }
 
         try {
             const response = await fetch('/api/adherence', {
@@ -512,47 +888,60 @@ document.addEventListener('DOMContentLoaded', () => {
                 body: JSON.stringify({
                     tactic_id: tacticId,
                     technique_id: techId,
-                    status: newStatus,
-                    teams: selectedTeams,
-                    observation
+                    status: consolidatedSnapshot,
+                    teams: teamsCsvSnapshot,
+                    observation: observationSnapshot,
+                    team_adherence: teamSnapshot
                 })
             });
 
             if (response.ok) {
-                adherenceMap.set(key, { status: newStatus, teams: selectedTeams, observation });
-                feedbackEl.textContent = 'Salvo!';
-                feedbackEl.style.color = 'green';
-                if (!skipRenderMatrix) {
-                    renderMatrix(); // update colors and potentially filter
+                const savedData = await response.json();
+                adherenceMap.set(key, {
+                    status: savedData.status || consolidatedSnapshot,
+                    teams: savedData.teams !== undefined ? savedData.teams : teamsCsvSnapshot,
+                    observation: savedData.observation !== undefined ? savedData.observation : observationSnapshot,
+                    team_adherence: cloneTeamAdherence(savedData.team_adherence || teamSnapshot)
+                });
+
+                if (feedbackEl && isSamePanelOpen()) {
+                    feedbackEl.textContent = 'Salvo!';
+                    feedbackEl.style.color = 'green';
+                    setTimeout(() => {
+                        if (feedbackEl.textContent === 'Salvo!') {
+                            feedbackEl.textContent = '';
+                        }
+                    }, 2000);
                 }
-                setTimeout(() => { feedbackEl.textContent = ''; }, 2000);
-            } else {
+
+                if (!skipRenderMatrix) {
+                    renderMatrix();
+                }
+            } else if (feedbackEl && isSamePanelOpen()) {
                 feedbackEl.textContent = 'Erro ao salvar';
                 feedbackEl.style.color = 'red';
             }
         } catch (error) {
             console.error("Save error:", error);
-            feedbackEl.textContent = 'Erro de conexão';
-            feedbackEl.style.color = 'red';
+            if (feedbackEl && isSamePanelOpen()) {
+                feedbackEl.textContent = 'Erro de conexão';
+                feedbackEl.style.color = 'red';
+            }
         }
     }
 
-    detailAdherence.addEventListener('change', () => saveAdherenceData());
-    document.querySelectorAll('#detail-teams input[type="checkbox"]').forEach(cb => {
-        cb.addEventListener('change', () => saveAdherenceData());
+    detailAdherence.addEventListener('change', () => {
+        panelManualStatus = detailAdherence.value;
+        saveAdherenceData();
     });
 
     detailObservation.addEventListener('input', () => {
         updateObservationCounter();
-        if (observationSaveTimer) {
-            clearTimeout(observationSaveTimer);
-        }
-        observationSaveTimer = setTimeout(() => {
-            observationSaveTimer = null;
-            flushPendingObservationSave();
-        }, 600);
+        scheduleObservationSave(observationSaveFeedback);
     });
-    detailObservation.addEventListener('blur', flushPendingObservationSave);
+    detailObservation.addEventListener('blur', () => {
+        flushPendingObservationSave(observationSaveFeedback);
+    });
 
     statusFilter.addEventListener('change', (e) => {
         currentStatusFilter = e.target.value;

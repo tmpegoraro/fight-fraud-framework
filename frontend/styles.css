@@ -383,8 +383,9 @@ body {
 .side-panel {
     position: fixed;
     top: 0;
-    right: -450px;
-    width: 450px;
+    right: -490px;
+    width: 490px;
+    max-width: 100vw;
     height: 100vh;
     background-color: var(--surface-color);
     box-shadow: -5px 0 25px rgba(0, 0, 0, 0.15);
@@ -680,24 +681,280 @@ body {
     margin-bottom: 0.5rem;
 }
 
-/* Teams Checkboxes */
-.teams-checkbox-group {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 1rem;
-}
-
-.team-label {
+/* Consolidated Status & Per-Team Adherence */
+.adherence-header-row {
     display: flex;
     align-items: center;
-    gap: 0.3rem;
-    font-size: 0.85rem;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.adherence-header-row h3 {
+    margin: 0;
+}
+
+.consolidated-tag {
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    background-color: var(--sicredi-light-green);
+    color: var(--sicredi-dark-green);
+    border: 1px solid rgba(20, 110, 55, 0.2);
+}
+
+.consolidated-status-box {
+    margin-bottom: 0.5rem;
+}
+
+.consolidated-status-badge {
+    width: 100%;
+    padding: 0.55rem 0.75rem;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    border: 1px solid var(--border-color);
+    border-left-width: 4px;
+    background-color: #ffffff;
+    color: var(--text-primary);
+}
+
+.consolidated-status-badge.status-aderente {
+    border-left-color: #22c55e;
+    background-color: #d1fae5;
+    border-color: #86efac;
+}
+
+.consolidated-status-badge.status-parcial {
+    border-left-color: #eab308;
+    background-color: #fef3c7;
+    border-color: #fde047;
+}
+
+.consolidated-status-badge.status-nao_aderente {
+    border-left-color: #ef4444;
+    background-color: #fee2e2;
+    border-color: #fca5a5;
+}
+
+.consolidated-status-badge.status-implantacao {
+    border-left-color: #3b82f6;
+    background-color: #dbeafe;
+    border-color: #93c5fd;
+}
+
+.consolidated-status-badge.status-nao_aplicavel {
+    border-left-color: #94a3b8;
+    background-color: #f1f5f9;
+    border-color: #cbd5e1;
+}
+
+.consolidated-status-badge.status-nao_avaliado {
+    border-left-color: #94a3b8;
+    background-color: #ffffff;
+}
+
+.consolidated-status-hint {
+    display: block;
+    margin-top: 0.35rem;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+/* Per-Team Adherence List */
+.team-adherence-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.team-adherence-item {
+    background-color: #ffffff;
+    border: 1px solid var(--border-color);
+    border-left-width: 3px;
+    border-left-color: #cbd5e1;
+    border-radius: 6px;
+    padding: 0.5rem 0.65rem;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.team-adherence-item.is-selected {
+    background-color: #ffffff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.team-adherence-item.team-item-status-aderente {
+    border-left-color: #22c55e;
+}
+
+.team-adherence-item.team-item-status-parcial {
+    border-left-color: #eab308;
+}
+
+.team-adherence-item.team-item-status-nao_aderente {
+    border-left-color: #ef4444;
+}
+
+.team-adherence-item.team-item-status-implantacao {
+    border-left-color: #3b82f6;
+}
+
+.team-adherence-item.team-item-status-nao_aplicavel {
+    border-left-color: #94a3b8;
+}
+
+.team-adherence-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+}
+
+.team-checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.86rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.team-checkbox-label input[type="checkbox"] {
+    cursor: pointer;
+    accent-color: var(--sicredi-dark-green);
+}
+
+.team-status-select {
+    flex: 1;
+    max-width: 230px;
+    padding: 0.32rem 0.45rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    font-family: inherit;
+    font-size: 0.82rem;
+    background-color: #ffffff;
     color: var(--text-primary);
     cursor: pointer;
 }
 
-.team-label input[type="checkbox"] {
-    cursor: pointer;
+.team-status-select:focus {
+    outline: none;
+    border-color: var(--sicredi-green);
+}
+
+.team-unassigned-label {
+    font-size: 0.78rem;
+    color: #94a3b8;
+    font-style: italic;
+}
+
+.team-observation-box {
+    margin-top: 0.5rem;
+    padding-top: 0.45rem;
+    border-top: 1px dashed #e2e8f0;
+}
+
+.team-observation-textarea {
+    width: 100%;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid var(--border-color);
+    border-radius: 5px;
+    font-family: inherit;
+    font-size: 0.82rem;
+    color: var(--text-primary);
+    background-color: #f8fafc;
+    resize: vertical;
+    min-height: 52px;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.team-observation-textarea:focus {
+    outline: none;
+    background-color: #ffffff;
+    border-color: var(--sicredi-green);
+    box-shadow: 0 0 0 2px rgba(63, 161, 16, 0.12);
+}
+
+.team-observation-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 0.25rem;
+}
+
+/* Card Mini Team Indicators (exibido apenas com > 1 time) */
+.card-team-indicators {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-top: 0.45rem;
+    padding-top: 0.35rem;
+    border-top: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.card-team-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.1rem 0.38rem;
+    border-radius: 999px;
+    font-size: 0.65rem;
+    font-weight: 600;
+    line-height: 1.25;
+    background-color: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(15, 23, 42, 0.12);
+    color: #334155;
+    max-width: 100%;
+}
+
+.card-team-pill.is-filtered {
+    border-color: var(--sicredi-dark-green);
+    background-color: #ffffff;
+    box-shadow: 0 0 0 1px rgba(20, 110, 55, 0.2);
+}
+
+.team-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background-color: #94a3b8;
+}
+
+.card-team-pill.team-status-aderente .team-status-dot {
+    background-color: #16a34a;
+}
+
+.card-team-pill.team-status-parcial .team-status-dot {
+    background-color: #eab308;
+}
+
+.card-team-pill.team-status-nao_aderente .team-status-dot {
+    background-color: #dc2626;
+}
+
+.card-team-pill.team-status-implantacao .team-status-dot {
+    background-color: #2563eb;
+}
+
+.card-team-pill.team-status-nao_aplicavel .team-status-dot {
+    background-color: #94a3b8;
+}
+
+.card-team-pill.team-status-nao_avaliado .team-status-dot {
+    background-color: #cbd5e1;
+    border: 1px solid #64748b;
+}
+
+.team-pill-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .save-feedback {

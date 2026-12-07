@@ -1,89 +1,242 @@
-# MITRE Fight Fraud Framework™
+# MITRE Fight Fraud Framework™ (F3) — Explorador Interativo de Matriz de Fraudes (Sicredi)
 
-The MITRE Fight Fraud Framework™ (F3) is a curated knowledge base of tactics, techniques, and procedures (TTPs) used by financial fraud actors, derived from real-world observations of cyber fraud incidents. The framework includes behaviors that characterize known fraud TTPs and references existing [MITRE ATT&CK®](https://attack.mitre.org/) cyber techniques as applicable to financial fraud. MITRE F3™ provides a common structure and taxonomy to consistently describe and enumerate the material events of a cyber fraud incident, enabling stronger collaboration on fraud prevention, detection, and response across organizational teams. The knowledge base is globally accessible, open, and available at no charge to any person or organization.
+Este repositório estende a base oficial do **MITRE Fight Fraud Framework™ (F3 v1.1)** com uma aplicação customizada — o **Explorador Interativo de Matriz de Fraudes** — desenvolvida para apoiar o time de **Prevenção a Fraudes do Sicredi** no mapeamento de aderência, governança de times responsáveis, registro de observações e visualização bilíngue (**ENG / PT-BR**) das Táticas, Técnicas e Procedimentos (TTPs) de fraude financeira.
 
-### Table of Contents:
+> O **MITRE Fight Fraud Framework™ (F3)** é uma base de conhecimento aberta e curada de táticas, técnicas e procedimentos usados por fraudadores financeiros, derivada de incidentes reais de fraude cibernética e integrada, quando aplicável, às técnicas do [MITRE ATT&CK®](https://attack.mitre.org/).
 
-- [Sicredi Custom Explorer (F3 Matrix)](#sicredi-custom-explorer-f3-matrix)
-- [Getting Started (Upstream MITRE F3)](#getting-started-upstream-mitre-f3)
-- [Upstream Website Development](#upstream-website-development)
-- [Getting Involved](#getting-involved)
-- [Questions and Feedback](#questions-and-feedback)
-- [Notice](#notice)
+---
 
-## Sicredi Custom Explorer (F3 Matrix)
+## Sumário
 
-This repository extends the upstream MITRE Fight Fraud Framework™ (F3 v1.1) with a custom **Interactive Fraud Matrix Explorer** designed for Fraud Prevention teams. For full documentation in Portuguese, see [README2.md](README2.md).
+- [Visão Geral da Matriz (F3 v1.1)](#visão-geral-da-matriz-f3-v11)
+- [Funcionalidades do Explorador Customizado](#funcionalidades-do-explorador-customizado)
+- [Arquitetura e Estrutura do Repositório](#arquitetura-e-estrutura-do-repositório)
+- [Banco de Dados e API REST](#banco-de-dados-e-api-rest)
+- [Como Executar Localmente](#como-executar-localmente)
+- [Scripts Utilitários de Dados e Tradução](#scripts-utilitários-de-dados-e-tradução)
+- [Aplicação Oficial Upstream (MITRE F3)](#aplicação-oficial-upstream-mitre-f3)
+- [Recursos Oficiais, Contribuição e Contato](#recursos-oficiais-contribuição-e-contato)
+- [Licença e Aviso Legal (Notice)](#licença-e-aviso-legal-notice)
 
-### Key Additions
-- **Frontend (`frontend/`)**: Vanilla HTML/CSS/JS SPA (`index.html`, `app.js`, `styles.css`) that loads the F3 v1.1 matrix from `frontend/f3_matrix_export.csv` (8 tactics, 74 parent techniques, and 49 sub-techniques — 123 items total).
-  - Filter by **Adherence Status** and **Responsible Team** (`Cartões`, `Canais`, `Uso Ilícito`, `Onboarding`, `Compliance`, `Conta Corrente`).
-  - Expand/collapse sub-techniques individually or globally (`Mostrar Todas` / `Recolher Todas`).
-  - Dynamic **ENG / PT-BR** language toggle translating tactics, technique names, and descriptions.
-  - Composite `(tactic_id, technique_id)` tracking so shared techniques can hold independent statuses, teams, and observations (up to 255 characters) per tactic.
-- **Backend (`backend/`)**: Express 5 + SQLite3 REST API (`server.js`) running on port `3001` (`process.env.PORT || 3001`). It serves `frontend/` static files and persists `adherence_v2` and `translations` in `backend/database.sqlite`, plus `backend/import_csv.js` for bulk CSV import from `temp/exemplo.csv`.
-- **Root Python Utilities**: `export_f3_to_csv.py` (converts `public/f3-stix-v1.1.json` to CSV), `translate_desc.py` (populates PT-BR descriptions), and `populate_technique_names.py` (populates 123 PT-BR technique names).
+---
 
-### Running the Custom Explorer
+## Visão Geral da Matriz (F3 v1.1)
+
+A base utilizada pelo explorador (extraída do bundle STIX 2.1 oficial `public/f3-stix-v1.1.json`) contém:
+
+- **8 Táticas** (exibidas na ordem oficial do framework):
+  1. `TA0043` — **Reconnaissance** (*Reconhecimento*)
+  2. `TA0042` — **Resource Development** (*Desenvolvimento de Recursos*)
+  3. `TA0001` — **Initial Access** (*Acesso Inicial*)
+  4. `TA0005` — **Stealth** (*Ocultação*)
+  5. `TA0112` — **Defense Impairment** (*Degradação de Defesas*)
+  6. `FA0001` — **Positioning** (*Posicionamento*)
+  7. `TA0002` — **Execution** (*Execução*)
+  8. `FA0002` — **Monetization** (*Monetização*)
+- **123 itens únicos**: **74 técnicas pai** e **49 subtécnicas**.
+- **169 pares `(tactic_id, technique_id)`** distribuídos entre as colunas da matriz (uma mesma técnica pode pertencer a múltiplas táticas).
+
+---
+
+## Funcionalidades do Explorador Customizado
+
+- **Filtros combinados em tempo real**:
+  - **Status de Aderência**: `Aderente` (`aderente`), `Parcialmente aderente` (`parcial`), `Não aderente` (`nao_aderente`), `Em implantação` (`implantacao`), `Não aplicável` (`nao_aplicavel`) e `Não Avaliado` (`nao_avaliado`).
+  - **Time Responsável**: `Cartões`, `Canais`, `Uso Ilícito`, `Onboarding`, `Compliance` e `Conta Corrente`.
+  - Na visão **Mostrar Todos**, os cards exibem a cor do **status consolidado**; ao filtrar por um **time específico**, o filtro e a cor de cada card passam a refletir o **status individual daquele time**.
+  - Colunas e grupos de técnicas sem correspondência são ocultados dinamicamente.
+- **Aderência Individual por Time e Consolidação Automática (Cobertura Agregada)**:
+  - Cada time vinculado a um par `(tactic_id, technique_id)` possui seu próprio **status de aderência** e sua própria **observação** (até 255 caracteres).
+  - O **status consolidado** do card é calculado automaticamente a partir dos times vinculados: ignora times marcados como `nao_aplicavel` (a menos que todos sejam `nao_aplicavel`); se todos os times aplicáveis tiverem o mesmo status avaliado, mantém esse status; qualquer mistura de status avaliados (ou `aderente` combinado com `nao_avaliado`) resulta em **Parcialmente aderente** (`parcial`).
+  - Quando uma técnica possui **mais de um time vinculado**, o rodapé do card exibe **mini-indicadores coloridos por time** para visualização rápida de divergências.
+- **Árvore de Subtécnicas Expansível/Recolhível**:
+  - Subtécnicas agrupadas visualmente abaixo da técnica pai com botão individual (`+` / `−` e contador de subtécnicas visíveis).
+  - Controles globais na barra superior (`Mostrar Todas` / `Recolher Todas`).
+- **Alternância Dinâmica de Idioma (`ENG` / `PT-BR`)**:
+  - Traduz em tempo real os nomes das 8 táticas, os 123 títulos de técnicas/subtécnicas e as descrições exibidas no painel lateral.
+- **Rastreamento Composto por `(tactic_id, technique_id)`**:
+  - Técnicas compartilhadas entre múltiplas táticas mantêm aderência por time, status consolidado e observações independentes em cada tática.
+- **Painel Lateral de Detalhes e Edição**:
+  - Exibe ID, tática, status consolidado (ou seletor manual quando não há times vinculados), bloco **Aderência por Time** com status e observação individual por time (máx. 255 caracteres), descrição (ENG/PT-BR), campo **Observação Geral** (máx. 255 caracteres, salvamento automático via debounce de 600 ms / blur / fechamento), técnica pai, plataformas e links de referência.
+
+---
+
+## Arquitetura e Estrutura do Repositório
+
+O repositório reúne a aplicação customizada (**Sicredi Custom Explorer**) e o código original da **MITRE F3**:
+
+```text
+F3/
+├── frontend/                     # SPA customizada (HTML, CSS Vanilla e JavaScript)
+│   ├── index.html                # Estrutura da matriz, barra de filtros e painel lateral
+│   ├── app.js                    # Lógica de renderização, filtros, idioma e integração com API
+│   ├── styles.css                # Identidade visual Sicredi, cores por status e árvore de subtécnicas
+│   ├── f3_matrix_export.csv      # Base CSV da matriz F3 v1.1 consumida pelo navegador via PapaParse
+│   └── logo.png                  # Logotipo exibido no cabeçalho
+├── backend/                      # API REST (Node.js + Express 5 + SQLite3)
+│   ├── server.js                 # Servidor HTTP (porta 3001), endpoints REST e static hosting de frontend/
+│   ├── database.sqlite           # Banco embarcado SQLite (tabelas adherence_v2 e translations)
+│   ├── import_csv.js             # Importação em lote de status e times a partir de temp/exemplo.csv
+│   ├── init_db.js                # Script legado de criação da antiga tabela adherence
+│   └── package.json              # Dependências do backend (express, sqlite3, cors, papaparse)
+├── export_f3_to_csv.py           # Converte public/f3-stix-v1.1.json em f3_matrix_export.csv
+├── translate_desc.py             # Traduz descrições pendentes para PT-BR no SQLite
+├── populate_technique_names.py   # Popula/atualiza os 123 nomes em PT-BR na tabela translations
+├── f3_matrix_export.csv          # Exportação CSV gerada na raiz pelo export_f3_to_csv.py
+├── temp/                         # Arquivos auxiliares de importação (exemplo.csv, techniques_list.json)
+├── src/                          # Aplicação web oficial upstream (Vue 3 + TypeScript + Vite)
+├── public/                       # Artefatos oficiais MITRE F3 (STIX, JSON, Excel, Navigator, PDF)
+├── scripts/                      # Pipeline upstream (Excel -> JSON -> STIX -> Navigator)
+└── package.json                  # Scripts e dependências da aplicação oficial upstream
+```
+
+### Fluxo de Dados do Explorador Customizado
+
+1. O navegador acessa o servidor Express (`backend/server.js`), que entrega os arquivos estáticos de `frontend/`.
+2. `frontend/app.js` carrega `frontend/f3_matrix_export.csv` com `PapaParse` e, em paralelo, consulta `GET /api/adherence` e `GET /api/translations`.
+3. Alterações de status, times ou observações no painel lateral enviam `POST /api/adherence`, persistindo diretamente em `backend/database.sqlite` (`adherence_v2`).
+
+---
+
+## Banco de Dados e API REST
+
+O servidor Express inicializa automaticamente a conexão com `backend/database.sqlite` e garante a existência das tabelas necessárias.
+
+### Esquema SQLite (`backend/database.sqlite`)
+
+| Tabela | Chave Primária | Colunas | Finalidade |
+| :--- | :--- | :--- | :--- |
+| `adherence_team` | `(tactic_id, technique_id, team)` | `tactic_id`, `technique_id`, `team`, `status`, `observation`, `updated_at` | Armazena o status de aderência e a observação individual (máx. 255 caracteres) de cada time vinculado a um par Tática–Técnica. Populada automaticamente por migração idempotente a partir de `adherence_v2` na primeira inicialização. |
+| `adherence_v2` | `(tactic_id, technique_id)` | `tactic_id`, `technique_id`, `status`, `teams`, `observation`, `updated_at` | Armazena o status consolidado (ou manual quando sem time), resumo de times, e a **Observação Geral** (notas macro, máx. 255 caracteres) por par Tática–Técnica. |
+| `translations` | `technique_id` | `technique_id`, `name_pt`, `description_pt`, `updated_at` | Armazena nomes e descrições traduzidos em PT-BR para todas as 123 técnicas/subtécnicas. |
+
+> **Nota:** O banco ainda contém a tabela legada `adherence` (criada por `backend/init_db.js`), substituída por `adherence_v2` e `adherence_team`.
+
+### Endpoints da API
+
+| Método | Rota | Descrição |
+| :--- | :--- | :--- |
+| `GET` | `/api/adherence` | Retorna um dicionário indexado por `<tactic_id>_<technique_id>` contendo `{ status, teams, observation, team_adherence }`, onde `status` já reflete a consolidação e `team_adherence` mapeia cada time para `{ status, observation }`. |
+| `POST` | `/api/adherence` | Cria ou atualiza atomicamente `adherence_v2` e `adherence_team`. Requer `{ tactic_id, technique_id }` e aceita `team_adherence` (`{ "<Time>": { status, observation } }`), `status` (usado quando sem time vinculado) e `observation` geral (string até 255 caracteres). Recalcula automaticamente o status consolidado no servidor. |
+| `GET` | `/api/translations` | Retorna um dicionário indexado por `technique_id` contendo `{ name_pt, description_pt }`. |
+
+**Exemplo de payload (`POST /api/adherence`):**
+
+```json
+{
+  "tactic_id": "TA0005",
+  "technique_id": "F1032",
+  "observation": "Nota macro sobre controles institucionais.",
+  "team_adherence": {
+    "Cartões": {
+      "status": "aderente",
+      "observation": "Regras antifraude e 3DS ativos em produção."
+    },
+    "Canais": {
+      "status": "nao_aderente",
+      "observation": "Controles em avaliação no backlog."
+    }
+  }
+}
+```
+
+---
+
+## Como Executar Localmente
+
+### Pré-requisitos
+
+- **Node.js** (v18+ recomendado) e **npm**
+- **Python 3** (opcional, apenas para rodar os scripts de exportação/tradução ou pipeline STIX)
+
+### Iniciar o Explorador Customizado (Backend + Frontend integrados)
+
+O `backend/server.js` serve tanto a API REST quanto os arquivos estáticos de `frontend/` na mesma origem:
+
 ```bash
 cd backend
 npm install
 node server.js
 ```
-Open `http://localhost:3001/index.html` in your browser.
 
-## Getting Started (Upstream MITRE F3)
+Acesse no navegador:
 
-The website hosts all of the resources for this project. The website is linked below along with some shortcuts to important pages on the website.
+- `http://localhost:3001/index.html` (ou `http://localhost:3001`)
 
-| Resource                                                                                          | Description                                                                                                                                                                                                   |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Web Site](https://ctid.mitre.org/fraud)                                                          | The website hosts the F3 matrix, design principles & methodology, and project information.                                                                                                                    |
-| [Matrix](https://ctid.mitre.org/fraud/#/matrix)                                                   | The F3 Matrix provides a visual representation of F3 tactics (these are the fraud actor's goals) and the different techniques under each tactic, which are actions fraud actors may use to achieve that goal. |
-| [About](https://ctid.mitre.org/fraud/#/about)                                                     | Learn more about the F3 project.                                                                                                                                                                              |
-| [Design Principles & Methodology](https://top-attack-techniques.mitre-engenuity.org/#methodology) | An authoritative source of information about F3, describing the motivation behind the creation of F3, its design philosophy, the components contained within the knowledge base, and how it can be used.      |
+> Para alterar a porta padrão (`3001`), defina a variável de ambiente `PORT` antes de iniciar o servidor (ex.: `PORT=8080 node server.js`).
 
-## Upstream Website Development
+---
 
-The original MITRE F3 Vue 3 + TypeScript + Vite web application lives in `src/`, `public/`, and `scripts/`:
+## Scripts Utilitários de Dados e Tradução
+
+Execute os comandos abaixo a partir da **raiz do repositório** quando precisar atualizar a base da matriz, gerar traduções ou importar avaliações em lote:
 
 ```bash
+# 1. Reexportar a matriz a partir do STIX v1.1 oficial para f3_matrix_export.csv
+#    Importante: após atualizar, copie o arquivo também para frontend/f3_matrix_export.csv
+python export_f3_to_csv.py
+
+# 2. Traduzir descrições faltantes para PT-BR no SQLite
+#    (usa Google Translate e normaliza termos como "atores de fraude" -> "fraudadores")
+python translate_desc.py
+
+# 3. Popular/atualizar os 123 nomes traduzidos (name_pt) no SQLite
+python populate_technique_names.py
+
+# 4. Importar em lote status de aderência (Cobertura) e times (Time) a partir de temp/exemplo.csv (delimitador ';')
+node backend/import_csv.js
+```
+
+---
+
+## Aplicação Oficial Upstream (MITRE F3)
+
+A aplicação web original da MITRE F3 — construída com **Vue 3, TypeScript, Vite, Tailwind CSS, PrimeVue e Bootstrap** — permanece preservada em `src/`, `public/` e `scripts/`.
+
+```bash
+# Na raiz do repositório
 npm install
 npm run dev
 ```
 
-Additional upstream scripts in `package.json`: `npm run build`, `npm run type-check`, `npm run lint`, and `npm run update-everything`.
+Outros scripts disponíveis no `package.json` da raiz:
 
-## Getting Involved
+- `npm run build` — executa checagem de tipos (`vue-tsc`) e build de produção (`dist/`).
+- `npm run preview` — pré-visualiza o build gerado.
+- `npm run type-check` — valida tipagem TypeScript.
+- `npm run lint` — executa ESLint com correção automática.
+- `npm run update` — converte `src/data/FFF Complete.xlsx` em `src/data/matrix-data.json` e `public/f3-v1.json`.
+- `npm run generate:stix` — gera o bundle STIX 2.1 (`scripts/generate_stix.py`).
+- `npm run generate:navigator` — gera a camada para o ATT&CK Navigator (`scripts/generate_navigator_layer.py`).
+- `npm run update-everything` — executa em sequência `update`, `generate:stix` e `generate:navigator`.
 
-There are several ways that you can get involved with this project and help advance threat-informed defense:
+---
 
-- **Review the F3 Financial Matrix.**
-  We're particularly interested in feedback on any existing techniques or techniques used by fraud actors in real-world, cyber-based incidents that are not yet represented in F3.
-- **Spread the word.** If you find F3 valuable, share your experience
-  with your industry peers.
+## Recursos Oficiais, Contribuição e Contato
 
-## Questions and Feedback
+### Recursos do Projeto MITRE F3
 
-We welcome your feedback and contributions to help advance F3.
-Please see the guidance for contributors if are you interested in
-[contributing or simply reporting issues.](/CONTRIBUTING.md)
+| Recurso | Descrição |
+| :--- | :--- |
+| [Web Site](https://ctid.mitre.org/fraud) | Portal oficial com a matriz F3, princípios de design, metodologia e informações do projeto. |
+| [Matrix](https://ctid.mitre.org/fraud/#/matrix) | Representação visual oficial das táticas e técnicas de fraude financeira do MITRE F3. |
+| [About](https://ctid.mitre.org/fraud/#/about) | Informações sobre a iniciativa e motivação do projeto F3. |
+| [Design Principles & Methodology](https://top-attack-techniques.mitre-engenuity.org/#methodology) | Documentação metodológica e filosofia de design da base de conhecimento. |
 
-Please submit [issues](https://github.com/center-for-threat-informed-defense/fight-fraud-framework/issues) for
-any technical questions/concerns or contact
-[ctid@mitre.org](mailto:ctid@mitre.org?subject=Question%20about%20Fight%20Fraud%20Framework)
-directly for more general inquiries.
+### Como Contribuir com o Projeto Upstream
 
-## Notice
+- **Revisar a Matriz Financeira F3**: envie feedback sobre técnicas existentes ou novas técnicas observadas em incidentes reais de fraude cibernética.
+- **Consulte o guia de contribuição**: [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Dúvidas e Issues**: abra uma issue em [fight-fraud-framework/issues](https://github.com/center-for-threat-informed-defense/fight-fraud-framework/issues) ou envie um e-mail para [ctid@mitre.org](mailto:ctid@mitre.org?subject=Question%20about%20Fight%20Fraud%20Framework).
+
+---
+
+## Licença e Aviso Legal (Notice)
 
 © 2026 MITRE. Approved for public release. Document number(s) PR_25-02691-6.
 
-Licensed under the Apache License, Version 2.0 (the "License"); you may not use this
-file except in compliance with the License. You may obtain a copy of the License at
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License. You may obtain a copy of the License at:
 
 http://www.apache.org/licenses/LICENSE-2.0
 
-Unless required by applicable law or agreed to in writing, software distributed under
-the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-KIND, either express or implied. See the License for the specific language governing
-permissions and limitations under the License.
+Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
