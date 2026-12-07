@@ -10,21 +10,30 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     
-    <!-- PapaParse for CSV -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
-    
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="styles.css?v=3">
+    <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body>
     <header class="app-header">
         <div class="header-content">
-            <div class="logo-container" style="display: flex; align-items: center;">
-                <img src="logo.png" alt="Logo Sicredi" style="height: 38px; width: auto; margin-right: 15px; border-radius: 50%;">
+            <div class="logo-container">
+                <img src="logo_Sicredi.png" alt="Logo Sicredi" class="sicredi-logo">
                 <div class="logo-icon">F3</div>
-                <h1>Fight Fraud Framework</h1>
+                <div>
+                    <div class="title-with-version">
+                        <h1>Fight Fraud Framework</h1>
+                        <span id="header-version-badge" class="header-version-badge">v1.1</span>
+                    </div>
+                    <p class="subtitle">Explorador Interativo de Matriz de Fraudes - Time de Prevenção a Fraudes - Sicredi</p>
+                </div>
             </div>
-            <p class="subtitle">Explorador Interativo de Matriz de Fraudes - Time de Prevenção a Fraudes - Sicredi</p>
+
+            <div class="header-auth" id="header-auth">
+                <button id="open-login-btn" class="header-btn" type="button">Entrar</button>
+                <a href="/admin" id="header-admin-link" class="header-btn header-btn-outline" style="display: none;">⚙️ Admin</a>
+                <div id="header-user-pill" class="header-user-pill" style="display: none;"></div>
+                <button id="header-logout-btn" class="header-btn header-btn-outline" type="button" style="display: none;">Sair</button>
+            </div>
         </div>
     </header>
 
@@ -59,11 +68,18 @@
                     <option value="Conta Corrente">Conta Corrente</option>
                 </select>
             </div>
+
+            <div class="filter-group" id="new-filter-group" style="display: none;">
+                <button id="only-new-btn" class="new-filter-btn" type="button" title="Filtrar apenas novas entradas da versão atual">
+                    ✨ Apenas Novidades <span id="only-new-count" class="new-filter-count">0</span>
+                </button>
+            </div>
+
             <div class="filter-group subtech-toggle-group">
                 <label><strong>Subtécnicas:</strong></label>
                 <div class="subtech-btn-container">
-                    <button id="subtech-expand-all" class="subtech-btn active" title="Mostrar todas as subtécnicas">Mostrar Todas</button>
-                    <button id="subtech-collapse-all" class="subtech-btn" title="Ocultar todas as subtécnicas e mostrar apenas técnicas pai">Recolher Todas</button>
+                    <button id="subtech-expand-all" class="subtech-btn" title="Mostrar todas as subtécnicas">Mostrar Todas</button>
+                    <button id="subtech-collapse-all" class="subtech-btn active" title="Ocultar todas as subtécnicas e mostrar apenas técnicas pai">Recolher Todas</button>
                 </div>
             </div>
 
@@ -92,6 +108,12 @@
             <div class="tag-group">
                 <span class="tag tag-id" id="detail-id">ID</span>
                 <span class="tag tag-tactic" id="detail-tactic">Tática</span>
+                <span class="tag tag-new" id="detail-new-tag" style="display: none;">NOVO</span>
+            </div>
+
+            <div id="readonly-notice" class="readonly-notice" style="display: none;">
+                <span id="readonly-notice-text">🔒 Modo visualização — apenas usuários ADM podem editar aderências.</span>
+                <button id="readonly-login-btn" class="readonly-login-btn" type="button">Entrar</button>
             </div>
             
             <div class="adherence-container">
@@ -157,15 +179,37 @@
                 <ul id="detail-sources" class="sources-list">
                     <!-- Sources will be listed here -->
                 </ul>
-                <p style="margin-top: 15px; font-size: 0.85em; color: #666;">
-                    Last Modified: 23/06/2026<br>
-                    Version: v1.1
-                </p>
+                <p id="detail-version-meta" style="margin-top: 15px; font-size: 0.85em; color: #666;"></p>
             </div>
         </div>
     </aside>
 
+    <!-- Quick Login Modal -->
+    <div class="modal-overlay" id="login-modal-overlay" style="display: none;">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
+            <div class="modal-header">
+                <h2 id="login-modal-title">Entrar no Explorador F3</h2>
+                <button class="modal-close-btn" id="close-login-modal" type="button">&times;</button>
+            </div>
+            <form id="quick-login-form" class="modal-body">
+                <p class="modal-hint">Usuários <strong>ADM</strong> podem atualizar aderências e acessar o <a href="/admin">Painel Admin</a>. Usuários <strong>User_Comum</strong> possuem acesso de visualização.</p>
+                <div class="form-field">
+                    <label for="login-email">E-mail</label>
+                    <input type="email" id="login-email" required autocomplete="username" placeholder="usuario@sicredi.com.br">
+                </div>
+                <div class="form-field">
+                    <label for="login-password">Senha</label>
+                    <input type="password" id="login-password" required autocomplete="current-password" placeholder="Sua senha">
+                </div>
+                <div id="login-error-msg" class="form-error" style="display: none;"></div>
+                <div class="modal-actions">
+                    <button type="submit" class="btn-primary" id="login-submit-btn">Entrar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Custom JS -->
-    <script src="app.js?v=3"></script>
+    <script src="app.js?v=5"></script>
 </body>
 </html>

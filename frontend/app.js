@@ -23,15 +23,31 @@ document.addEventListener('DOMContentLoaded', () => {
     const loadingEl = document.getElementById('loading');
     const matrixWrapper = document.querySelector('.matrix-wrapper');
     const matrixContainer = document.getElementById('matrix-container');
-    
+    const headerVersionBadge = document.getElementById('header-version-badge');
+
+    // Auth Elements
+    const openLoginBtn = document.getElementById('open-login-btn');
+    const headerAdminLink = document.getElementById('header-admin-link');
+    const headerUserPill = document.getElementById('header-user-pill');
+    const headerLogoutBtn = document.getElementById('header-logout-btn');
+    const loginModalOverlay = document.getElementById('login-modal-overlay');
+    const closeLoginModalBtn = document.getElementById('close-login-modal');
+    const quickLoginForm = document.getElementById('quick-login-form');
+    const loginEmailInput = document.getElementById('login-email');
+    const loginPasswordInput = document.getElementById('login-password');
+    const loginErrorMsg = document.getElementById('login-error-msg');
+    const readonlyNotice = document.getElementById('readonly-notice');
+    const readonlyNoticeText = document.getElementById('readonly-notice-text');
+    const readonlyLoginBtn = document.getElementById('readonly-login-btn');
+
+    // Panel Elements
     const panelOverlay = document.getElementById('panel-overlay');
     const detailPanel = document.getElementById('detail-panel');
     const closePanelBtn = document.getElementById('close-panel');
-    
-    // Panel Elements
     const detailTitle = document.getElementById('detail-title');
     const detailId = document.getElementById('detail-id');
     const detailTactic = document.getElementById('detail-tactic');
+    const detailNewTag = document.getElementById('detail-new-tag');
     const detailDescription = document.getElementById('detail-description');
     const detailParentContainer = document.getElementById('detail-parent-container');
     const detailParent = document.getElementById('detail-parent');
@@ -39,6 +55,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const detailPlatforms = document.getElementById('detail-platforms');
     const detailSourcesContainer = document.getElementById('detail-sources-container');
     const detailSources = document.getElementById('detail-sources');
+    const detailVersionMeta = document.getElementById('detail-version-meta');
     const detailAdherence = document.getElementById('detail-adherence');
     const detailTeamsContainer = document.getElementById('detail-teams');
     const adherenceConsolidatedTag = document.getElementById('adherence-consolidated-tag');
@@ -49,20 +66,28 @@ document.addEventListener('DOMContentLoaded', () => {
     const detailObservation = document.getElementById('detail-observation');
     const observationCounter = document.getElementById('observation-counter');
     const observationSaveFeedback = document.getElementById('observation-save-feedback');
+
+    // Filter Elements
     const statusFilter = document.getElementById('status-filter');
     const teamFilter = document.getElementById('team-filter');
     const filterBar = document.getElementById('filter-bar');
-    
+    const newFilterGroup = document.getElementById('new-filter-group');
+    const onlyNewBtn = document.getElementById('only-new-btn');
+    const onlyNewCountEl = document.getElementById('only-new-count');
+
     // Translation Elements
     const langEngBtn = document.getElementById('lang-eng');
     const langPtBtn = document.getElementById('lang-pt');
     const descriptionEngContainer = document.getElementById('description-eng-container');
     const descriptionPtContainer = document.getElementById('description-pt-container');
     const descPtReadonly = document.getElementById('detail-description-pt');
-    
+
     const subtechExpandAllBtn = document.getElementById('subtech-expand-all');
     const subtechCollapseAllBtn = document.getElementById('subtech-collapse-all');
-    
+
+    let currentUser = null;
+    let currentMatrixVersion = '1.1';
+    let currentMatrixAppliedAt = null;
     let currentDetailItem = null;
     let currentDetailTactic = null;
     let panelTeamAdherence = {};
@@ -71,18 +96,21 @@ document.addEventListener('DOMContentLoaded', () => {
     let pendingObservationFeedbackEl = null;
     let currentStatusFilter = 'todos';
     let currentTeamFilter = 'todos';
+    let onlyShowNew = false;
     let currentLanguage = 'ENG';
-    let collapsedParentKeys = new Set(); // Chaves no formato `${tactic.id}_${parent.technique_id}`
+    let collapsedParentKeys = new Set();
 
     // Data Storage
-    let tacticsMap = new Map(); // id -> { id, name, items: [] }
+    let tacticsMap = new Map(); // id -> { id, name, name_pt, sort_order, is_new, introduced_in_version, items: [] }
     let techniquesMap = new Map(); // tech_id -> item_data
+    let pairMetaMap = new Map(); // `${tactic_id}_${technique_id}` -> { is_new, introduced_in_version }
     let adherenceMap = new Map(); // `${tactic_id}_${technique_id}` -> { status, teams, observation, team_adherence }
     let translationsMap = new Map(); // tech_id -> { name_pt, description_pt }
 
-    // Regra de Consolidação Opção A (Cobertura Agregada):
-    // Ignora nao_aplicavel no cálculo (a menos que todos sejam nao_aplicavel);
-    // mistura de status avaliados resulta em 'parcial'.
+    function isAdminUser() {
+        return Boolean(currentUser && currentUser.role === 'ADM');
+    }
+
     function computeConsolidatedStatus(teamAdherenceObj, fallbackStatus = 'nao_avaliado') {
         const entries = teamAdherenceObj ? Object.values(teamAdherenceObj) : [];
         if (entries.length === 0) {
@@ -142,7 +170,6 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     }
 
-    // Status efetivo do card de acordo com o filtro de time ativo
     function getEffectiveStatus(adData) {
         const teamAdherence = adData.team_adherence || {};
         if (currentTeamFilter !== 'todos') {
@@ -152,29 +179,105 @@ document.addEventListener('DOMContentLoaded', () => {
         return computeConsolidatedStatus(teamAdherence, adData.status || 'nao_avaliado');
     }
 
-    // 1. Fetch and Parse CSV
-    Papa.parse('f3_matrix_export.csv', {
-        download: true,
-        header: true,
-        skipEmptyLines: true,
-        complete: async function(results) {
-            await Promise.all([fetchAdherence(), fetchTranslations()]);
-            processData(results.data);
-            renderMatrix();
+    function isPairNew(tacticId, item) {
+        const pairMeta = pairMetaMap.get(`${tacticId}_${item.technique_id}`);
+        return Boolean(item.is_new || (pairMeta && pairMeta.is_new));
+    }
+
+    function getPairNewVersion(tacticId, item) {
+        const pairMeta = pairMetaMap.get(`${tacticId}_${item.technique_id}`);
+        return (pairMeta && pairMeta.introduced_in_version) || item.introduced_in_version || currentMatrixVersion;
+    }
+
+    function updateAuthUI() {
+        if (currentUser) {
+            openLoginBtn.style.display = 'none';
+            headerLogoutBtn.style.display = 'inline-flex';
+            headerUserPill.style.display = 'inline-flex';
+            const roleIcon = currentUser.role === 'ADM' ? '🛡️' : '👤';
+            headerUserPill.textContent = `${roleIcon} ${currentUser.name} (${currentUser.role})`;
+            headerAdminLink.style.display = currentUser.role === 'ADM' ? 'inline-flex' : 'none';
+        } else {
+            openLoginBtn.style.display = 'inline-flex';
+            headerLogoutBtn.style.display = 'none';
+            headerUserPill.style.display = 'none';
+            headerAdminLink.style.display = 'none';
+        }
+
+        // Atualiza permissões caso o painel lateral esteja aberto
+        if (detailPanel.classList.contains('active') && currentDetailItem && currentDetailTactic) {
+            applyPanelEditPermissions();
+            renderTeamAdherenceControls();
+            updateConsolidatedStatusUI();
+        }
+    }
+
+    function applyPanelEditPermissions() {
+        const canEdit = isAdminUser();
+        detailAdherence.disabled = !canEdit;
+        detailObservation.disabled = !canEdit;
+
+        if (canEdit) {
+            readonlyNotice.style.display = 'none';
+        } else {
+            readonlyNotice.style.display = 'flex';
+            if (currentUser) {
+                readonlyNoticeText.textContent = `🔒 Perfil ${currentUser.role} (somente leitura) — apenas ADM pode editar aderências.`;
+                readonlyLoginBtn.style.display = 'none';
+            } else {
+                readonlyNoticeText.textContent = '🔒 Modo visualização — faça login como ADM para editar aderências.';
+                readonlyLoginBtn.style.display = 'inline-flex';
+            }
+        }
+    }
+
+    // Inicialização
+    async function initApp() {
+        try {
+            const [matrixData] = await Promise.all([
+                fetchMatrix(),
+                fetchAdherence(),
+                fetchTranslations(),
+                fetchCurrentUser()
+            ]);
+
+            processMatrixData(matrixData);
+            updateAuthUI();
+            collapseAllSubtechniques();
+
             loadingEl.style.display = 'none';
             matrixWrapper.style.display = 'block';
             filterBar.style.display = 'flex';
-        },
-        error: function(error) {
-            console.error("Error parsing CSV:", error);
-            loadingEl.innerHTML = `<p style="color:red">Erro ao carregar dados: ${error.message}</p>`;
+        } catch (error) {
+            console.error('Erro ao inicializar matriz:', error);
+            loadingEl.innerHTML = `<p style="color:red">Erro ao carregar dados da matriz: ${error.message}</p>`;
         }
-    });
+    }
+
+    async function fetchMatrix() {
+        const response = await fetch('/api/matrix');
+        if (!response.ok) {
+            throw new Error(`Falha ao consultar /api/matrix (HTTP ${response.status})`);
+        }
+        return response.json();
+    }
+
+    async function fetchCurrentUser() {
+        try {
+            const response = await fetch('/api/auth/me');
+            const data = await response.json();
+            currentUser = data.authenticated ? data.user : null;
+        } catch (err) {
+            console.error('Erro ao consultar sessão:', err);
+            currentUser = null;
+        }
+    }
 
     async function fetchAdherence() {
         try {
             const response = await fetch('/api/adherence');
             const data = await response.json();
+            adherenceMap.clear();
             for (const [key, value] of Object.entries(data)) {
                 if (typeof value === 'string') {
                     adherenceMap.set(key, {
@@ -185,7 +288,6 @@ document.addEventListener('DOMContentLoaded', () => {
                     });
                 } else {
                     let teamAdherence = cloneTeamAdherence(value.team_adherence);
-                    // Fallback caso venha payload legado apenas com teams CSV
                     if (Object.keys(teamAdherence).length === 0 && value.teams) {
                         const fallbackStatus = value.status || 'nao_avaliado';
                         value.teams.split(',').map(t => t.trim()).filter(Boolean).forEach(team => {
@@ -193,17 +295,16 @@ document.addEventListener('DOMContentLoaded', () => {
                         });
                     }
                     const consolidated = computeConsolidatedStatus(teamAdherence, value.status || 'nao_avaliado');
-                    const teamsCsv = Object.keys(teamAdherence).join(',');
                     adherenceMap.set(key, {
                         status: consolidated,
-                        teams: teamsCsv,
+                        teams: Object.keys(teamAdherence).join(','),
                         observation: value.observation || '',
                         team_adherence: teamAdherence
                     });
                 }
             }
         } catch (error) {
-            console.error("Error fetching adherence:", error);
+            console.error('Error fetching adherence:', error);
         }
     }
 
@@ -211,6 +312,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const response = await fetch('/api/translations');
             const data = await response.json();
+            translationsMap.clear();
             for (const [techId, val] of Object.entries(data)) {
                 if (typeof val === 'string') {
                     translationsMap.set(techId, { name_pt: '', description_pt: val });
@@ -222,12 +324,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
         } catch (error) {
-            console.error("Error fetching translations:", error);
+            console.error('Error fetching translations:', error);
         }
     }
 
-    // Tactic and Technique Translation Helpers
-    const tacticTranslations = {
+    const tacticFallbackTranslations = {
         "Reconnaissance": "Reconhecimento",
         "Resource Development": "Desenvolvimento de Recursos",
         "Initial Access": "Acesso Inicial",
@@ -238,11 +339,11 @@ document.addEventListener('DOMContentLoaded', () => {
         "Monetization": "Monetização"
     };
 
-    function getTacticName(tacticName) {
+    function getTacticName(tactic) {
         if (currentLanguage === 'PT-BR') {
-            return tacticTranslations[tacticName] || tacticName;
+            return tactic.name_pt || tacticFallbackTranslations[tactic.name] || tactic.name;
         }
-        return tacticName;
+        return tactic.name;
     }
 
     function getTechniqueName(item) {
@@ -255,33 +356,48 @@ document.addEventListener('DOMContentLoaded', () => {
         return item.technique_name;
     }
 
-    // 2. Process Data
-    function processData(data) {
-        data.forEach(row => {
-            if (!row.tactic_id) return;
-            
-            const t_ids = row.tactic_id.split(',').map(s => s.trim());
-            const t_names = row.tactic_name.split(',').map(s => s.trim());
-            
-            t_ids.forEach((tid, idx) => {
-                if (!tacticsMap.has(tid)) {
-                    tacticsMap.set(tid, {
-                        id: tid,
-                        name: t_names[idx] || tid,
-                        items: []
-                    });
-                }
+    function processMatrixData(matrixData) {
+        tacticsMap.clear();
+        techniquesMap.clear();
+        pairMetaMap.clear();
+
+        currentMatrixVersion = matrixData.version || '1.1';
+        currentMatrixAppliedAt = matrixData.applied_at || null;
+        if (headerVersionBadge) {
+            headerVersionBadge.textContent = `v${currentMatrixVersion}`;
+        }
+
+        const newCount = Number(matrixData.new_count || 0);
+        if (newCount > 0) {
+            newFilterGroup.style.display = 'flex';
+            onlyNewCountEl.textContent = String(newCount);
+        } else {
+            newFilterGroup.style.display = 'none';
+            onlyShowNew = false;
+        }
+
+        (matrixData.tactics || []).forEach(t => {
+            tacticsMap.set(t.tactic_id, {
+                id: t.tactic_id,
+                name: t.name,
+                name_pt: t.name_pt || '',
+                sort_order: Number(t.sort_order || 0),
+                is_new: Boolean(t.is_new),
+                introduced_in_version: t.introduced_in_version || currentMatrixVersion,
+                items: []
             });
-            
-            techniquesMap.set(row.technique_id, row);
         });
 
-        data.forEach(row => {
-            if (!row.tactic_id) return;
-            const t_ids = row.tactic_id.split(',').map(s => s.trim());
-            t_ids.forEach(tid => {
-                const tactic = tacticsMap.get(tid);
-                tactic.items.push(row);
+        (matrixData.techniques || []).forEach(tech => {
+            techniquesMap.set(tech.technique_id, tech);
+            (tech.tactics || []).forEach(link => {
+                const tactic = tacticsMap.get(link.tactic_id);
+                if (!tactic) return;
+                pairMetaMap.set(`${link.tactic_id}_${tech.technique_id}`, {
+                    is_new: Boolean(link.is_new),
+                    introduced_in_version: link.introduced_in_version || tech.introduced_in_version || currentMatrixVersion
+                });
+                tactic.items.push(tech);
             });
         });
 
@@ -298,12 +414,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 children.sort((a, b) => a.technique_id.localeCompare(b.technique_id));
                 sorted.push(...children);
             });
-            
+
             tactic.items = sorted;
         });
     }
 
-    // Cria mini-indicadores coloridos por time no rodapé do card (apenas quando houver > 1 time)
     function createCardTeamIndicators(adData) {
         const teamAdherence = adData.team_adherence || {};
         const teamNames = getOrderedTeamNames(teamAdherence);
@@ -343,31 +458,19 @@ document.addEventListener('DOMContentLoaded', () => {
         return container;
     }
 
-    // 3. Render Matrix
     function renderMatrix() {
         matrixContainer.innerHTML = '';
-        
-        const tacticOrder = [
-            "Reconnaissance",
-            "Resource Development",
-            "Initial Access",
-            "Stealth",
-            "Defense Impairment",
-            "Positioning",
-            "Execution",
-            "Monetization"
-        ];
 
-        const tacticsList = Array.from(tacticsMap.values()).sort((a, b) => {
-            let indexA = tacticOrder.indexOf(a.name);
-            let indexB = tacticOrder.indexOf(b.name);
-            if (indexA === -1) indexA = 999;
-            if (indexB === -1) indexB = 999;
-            return indexA - indexB;
-        });
+        const tacticsList = Array.from(tacticsMap.values()).sort(
+            (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)
+        );
 
         tacticsList.forEach(tactic => {
             function itemMatchesFilter(item) {
+                if (onlyShowNew && !isPairNew(tactic.id, item)) {
+                    return false;
+                }
+
                 const adData = getAdherenceRecord(tactic.id, item.technique_id);
                 const teamAdherence = adData.team_adherence || {};
                 const matchTeam =
@@ -400,9 +503,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 groups.push({
                     parent: p,
-                    children: children,
-                    matchingChildren: matchingChildren,
-                    parentMatches: parentMatches
+                    children,
+                    matchingChildren,
+                    parentMatches
                 });
 
                 totalTechniquesCount++;
@@ -410,27 +513,40 @@ document.addEventListener('DOMContentLoaded', () => {
             });
 
             if (groups.length === 0) return;
-            
+
             const col = document.createElement('div');
             col.className = 'tactic-column';
-            
+
             const header = document.createElement('div');
             header.className = 'tactic-header';
+            if (tactic.is_new) {
+                header.classList.add('tactic-is-new');
+            }
+
             const nameEl = document.createElement('div');
             nameEl.className = 'tactic-name';
-            nameEl.textContent = getTacticName(tactic.name);
+            nameEl.textContent = getTacticName(tactic);
+
             const idEl = document.createElement('div');
             idEl.className = 'tactic-id';
             idEl.textContent = tactic.id;
+
             const countEl = document.createElement('div');
             countEl.className = 'tactic-count';
             countEl.textContent = `${totalTechniquesCount} técnicas`;
+
             header.append(nameEl, idEl, countEl);
+            if (tactic.is_new) {
+                const newTacticBadge = document.createElement('div');
+                newTacticBadge.className = 'new-version-badge';
+                newTacticBadge.textContent = `NOVO v${tactic.introduced_in_version}`;
+                header.appendChild(newTacticBadge);
+            }
             col.appendChild(header);
-            
+
             const list = document.createElement('div');
             list.className = 'techniques-list';
-            
+
             groups.forEach(group => {
                 const p = group.parent;
                 const hasSubs = group.children.length > 0;
@@ -443,7 +559,6 @@ document.addEventListener('DOMContentLoaded', () => {
                     groupContainer.classList.add('collapsed');
                 }
 
-                // Card da Técnica Pai
                 const parentCard = document.createElement('div');
                 parentCard.className = 'technique-card';
 
@@ -451,8 +566,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 const pStatus = getEffectiveStatus(pAdData);
                 parentCard.classList.add(`status-${pStatus}`);
 
+                const parentIsNew = isPairNew(tactic.id, p);
+                if (parentIsNew) {
+                    parentCard.classList.add('card-is-new');
+                }
+
                 const cardBody = document.createElement('div');
                 cardBody.className = 'technique-card-body';
+
+                if (parentIsNew) {
+                    const newBadge = document.createElement('div');
+                    newBadge.className = 'new-card-badge';
+                    newBadge.textContent = `NOVO v${getPairNewVersion(tactic.id, p)}`;
+                    cardBody.appendChild(newBadge);
+                }
 
                 const techNameEl = document.createElement('div');
                 techNameEl.className = 'technique-name';
@@ -512,14 +639,30 @@ document.addEventListener('DOMContentLoaded', () => {
                     group.matchingChildren.forEach(child => {
                         const childCard = document.createElement('div');
                         childCard.className = 'subtechnique-card';
-                        
+
                         const cAdData = getAdherenceRecord(tactic.id, child.technique_id);
                         const cStatus = getEffectiveStatus(cAdData);
                         childCard.classList.add(`status-${cStatus}`);
 
+                        const childIsNew = isPairNew(tactic.id, child);
+                        if (childIsNew) {
+                            childCard.classList.add('card-is-new');
+                        }
+
+                        const badgesRow = document.createElement('div');
+                        badgesRow.className = 'subtech-badges-row';
+
                         const badge = document.createElement('div');
                         badge.className = 'subtechnique-badge';
                         badge.textContent = '↳ SUBTÉCNICA';
+                        badgesRow.appendChild(badge);
+
+                        if (childIsNew) {
+                            const newBadge = document.createElement('span');
+                            newBadge.className = 'new-card-badge';
+                            newBadge.textContent = `NOVO v${getPairNewVersion(tactic.id, child)}`;
+                            badgesRow.appendChild(newBadge);
+                        }
 
                         const subName = document.createElement('div');
                         subName.className = 'subtechnique-name';
@@ -529,7 +672,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         subId.className = 'technique-id';
                         subId.textContent = child.technique_id;
 
-                        childCard.append(badge, subName, subId);
+                        childCard.append(badgesRow, subName, subId);
 
                         const cIndicators = createCardTeamIndicators(cAdData);
                         if (cIndicators) {
@@ -545,13 +688,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 list.appendChild(groupContainer);
             });
-            
+
             col.appendChild(list);
             matrixContainer.appendChild(col);
         });
     }
 
-    // 4. Panel Interactions
+    function formatDatePtBr(isoStr) {
+        if (!isoStr) return '—';
+        const d = new Date(isoStr);
+        if (Number.isNaN(d.getTime())) return isoStr;
+        return d.toLocaleDateString('pt-BR');
+    }
+
+    // Panel Interactions
     function updateDetailPanelContent() {
         if (!currentDetailItem || !currentDetailTactic) return;
         const item = currentDetailItem;
@@ -559,21 +709,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
         detailTitle.textContent = getTechniqueName(item);
         detailId.textContent = item.technique_id;
-        detailTactic.textContent = getTacticName(tactic.name) || 'Desconhecido';
-        
+        detailTactic.textContent = getTacticName(tactic) || 'Desconhecido';
+
+        if (isPairNew(tactic.id, item)) {
+            detailNewTag.style.display = 'inline-block';
+            detailNewTag.textContent = `NOVO v${getPairNewVersion(tactic.id, item)}`;
+        } else {
+            detailNewTag.style.display = 'none';
+        }
+
         detailDescription.textContent = item.description || 'Nenhuma descrição fornecida.';
-        
+
         const tr = translationsMap.get(item.technique_id);
         const ptText = (tr && tr.description_pt) ? tr.description_pt : (item.description || 'Nenhuma descrição fornecida.');
         descPtReadonly.textContent = ptText;
-        
+
         updateLanguageView();
-        
+
         if (item.parent_technique_id) {
             const parent = techniquesMap.get(item.parent_technique_id);
             if (parent) {
-                const parentName = getTechniqueName(parent);
-                detailParent.textContent = `${parentName} (${item.parent_technique_id})`;
+                detailParent.textContent = `${getTechniqueName(parent)} (${item.parent_technique_id})`;
             } else {
                 detailParent.textContent = item.parent_technique_id;
             }
@@ -603,6 +759,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 li.appendChild(a);
                 detailSources.appendChild(li);
             });
+            const modifiedDate = formatDatePtBr(item.modified_at || currentMatrixAppliedAt);
+            detailVersionMeta.innerHTML = '';
+            detailVersionMeta.append(
+                document.createTextNode(`Última atualização: ${modifiedDate}`),
+                document.createElement('br'),
+                document.createTextNode(`Versão vigente: v${currentMatrixVersion} (introduzida em v${item.introduced_in_version || '1.1'})`)
+            );
             detailSourcesContainer.style.display = 'block';
         } else {
             detailSourcesContainer.style.display = 'none';
@@ -642,6 +805,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderTeamAdherenceControls() {
         detailTeamsContainer.innerHTML = '';
+        const canEdit = isAdminUser();
 
         const allTeams = [
             ...AVAILABLE_TEAMS,
@@ -670,6 +834,7 @@ document.addEventListener('DOMContentLoaded', () => {
             checkbox.type = 'checkbox';
             checkbox.value = team;
             checkbox.checked = isAssigned;
+            checkbox.disabled = !canEdit;
 
             const nameSpan = document.createElement('span');
             nameSpan.textContent = team;
@@ -680,6 +845,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (isAssigned) {
                 const selectEl = document.createElement('select');
                 selectEl.className = `team-status-select status-select-${teamStatus}`;
+                selectEl.disabled = !canEdit;
                 selectEl.setAttribute('aria-label', `Status de aderência para ${team}`);
 
                 STATUS_OPTIONS.forEach(opt => {
@@ -693,6 +859,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
 
                 selectEl.addEventListener('change', () => {
+                    if (!isAdminUser()) return;
                     panelTeamAdherence[team].status = selectEl.value;
                     itemEl.className = `team-adherence-item is-selected team-item-status-${selectEl.value}`;
                     selectEl.className = `team-status-select status-select-${selectEl.value}`;
@@ -709,6 +876,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             checkbox.addEventListener('change', () => {
+                if (!isAdminUser()) return;
                 if (checkbox.checked) {
                     const hadNoTeams = Object.keys(panelTeamAdherence).length === 0;
                     const initialStatus = hadNoTeams && panelManualStatus !== 'nao_avaliado'
@@ -732,7 +900,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
             itemEl.appendChild(rowEl);
 
-            // Observação individual por time (exibida quando o time está vinculado)
             if (isAssigned) {
                 const obsBox = document.createElement('div');
                 obsBox.className = 'team-observation-box';
@@ -741,7 +908,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 obsTextarea.className = 'team-observation-textarea';
                 obsTextarea.maxLength = 255;
                 obsTextarea.rows = 2;
-                obsTextarea.placeholder = `Observação de ${team} (máx. 255 caracteres)...`;
+                obsTextarea.disabled = !canEdit;
+                obsTextarea.placeholder = canEdit
+                    ? `Observação de ${team} (máx. 255 caracteres)...`
+                    : `Sem observação registrada para ${team}.`;
                 obsTextarea.value = teamObs;
 
                 const obsFooter = document.createElement('div');
@@ -755,6 +925,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 obsFeedback.className = 'save-feedback';
 
                 obsTextarea.addEventListener('input', () => {
+                    if (!isAdminUser()) return;
                     const val = obsTextarea.value.slice(0, 255);
                     panelTeamAdherence[team].observation = val;
                     obsCounter.textContent = `${val.length}/255`;
@@ -762,6 +933,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
 
                 obsTextarea.addEventListener('blur', () => {
+                    if (!isAdminUser()) return;
                     flushPendingObservationSave(obsFeedback);
                 });
 
@@ -780,7 +952,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function hasUnsavedObservationChanges() {
-        if (!currentDetailItem || !currentDetailTactic) return false;
+        if (!isAdminUser() || !currentDetailItem || !currentDetailTactic) return false;
         const saved = getAdherenceRecord(currentDetailTactic.id, currentDetailItem.technique_id);
 
         const currentGeneralObs = detailObservation.value.slice(0, 255);
@@ -818,7 +990,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         pendingObservationFeedbackEl = null;
 
-        if (!currentDetailItem || !currentDetailTactic) return;
+        if (!isAdminUser() || !currentDetailItem || !currentDetailTactic) return;
         if (hasUnsavedObservationChanges()) {
             saveAdherenceData({ skipRenderMatrix: true, feedbackEl });
         }
@@ -829,17 +1001,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
         currentDetailItem = item;
         currentDetailTactic = tactic;
-        
+
         const adData = getAdherenceRecord(tactic.id, item.technique_id);
         panelTeamAdherence = cloneTeamAdherence(adData.team_adherence);
         panelManualStatus = adData.status || 'nao_avaliado';
 
         detailObservation.value = (adData.observation || '').slice(0, 255);
         updateObservationCounter();
-        
+
         adherenceFeedback.textContent = '';
         observationSaveFeedback.textContent = '';
-        
+
+        applyPanelEditPermissions();
         renderTeamAdherenceControls();
         updateConsolidatedStatusUI();
         updateDetailPanelContent();
@@ -858,9 +1031,8 @@ document.addEventListener('DOMContentLoaded', () => {
     panelOverlay.addEventListener('click', closePanel);
 
     async function saveAdherenceData({ skipRenderMatrix = false, feedbackEl = adherenceFeedback } = {}) {
-        if (!currentDetailItem || !currentDetailTactic) return;
+        if (!isAdminUser() || !currentDetailItem || !currentDetailTactic) return;
 
-        // Captura snapshot síncrono para evitar race condition ao trocar de card
         const techId = currentDetailItem.technique_id;
         const tacticId = currentDetailTactic.id;
         const key = `${tacticId}_${techId}`;
@@ -917,12 +1089,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (!skipRenderMatrix) {
                     renderMatrix();
                 }
-            } else if (feedbackEl && isSamePanelOpen()) {
-                feedbackEl.textContent = 'Erro ao salvar';
-                feedbackEl.style.color = 'red';
+            } else {
+                const errPayload = await response.json().catch(() => ({}));
+                if (response.status === 401 || response.status === 403) {
+                    await fetchCurrentUser();
+                    updateAuthUI();
+                }
+                if (feedbackEl && isSamePanelOpen()) {
+                    feedbackEl.textContent = errPayload.error || 'Erro ao salvar';
+                    feedbackEl.style.color = 'red';
+                }
             }
         } catch (error) {
-            console.error("Save error:", error);
+            console.error('Save error:', error);
             if (feedbackEl && isSamePanelOpen()) {
                 feedbackEl.textContent = 'Erro de conexão';
                 feedbackEl.style.color = 'red';
@@ -931,18 +1110,22 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     detailAdherence.addEventListener('change', () => {
+        if (!isAdminUser()) return;
         panelManualStatus = detailAdherence.value;
         saveAdherenceData();
     });
 
     detailObservation.addEventListener('input', () => {
+        if (!isAdminUser()) return;
         updateObservationCounter();
         scheduleObservationSave(observationSaveFeedback);
     });
     detailObservation.addEventListener('blur', () => {
+        if (!isAdminUser()) return;
         flushPendingObservationSave(observationSaveFeedback);
     });
 
+    // Filters
     statusFilter.addEventListener('change', (e) => {
         currentStatusFilter = e.target.value;
         renderMatrix();
@@ -951,6 +1134,66 @@ document.addEventListener('DOMContentLoaded', () => {
     teamFilter.addEventListener('change', (e) => {
         currentTeamFilter = e.target.value;
         renderMatrix();
+    });
+
+    onlyNewBtn.addEventListener('click', () => {
+        onlyShowNew = !onlyShowNew;
+        onlyNewBtn.classList.toggle('active', onlyShowNew);
+        renderMatrix();
+    });
+
+    // Quick Login Modal
+    function openLoginModal() {
+        loginErrorMsg.style.display = 'none';
+        loginErrorMsg.textContent = '';
+        loginPasswordInput.value = '';
+        loginModalOverlay.style.display = 'flex';
+        loginEmailInput.focus();
+    }
+
+    function closeLoginModal() {
+        loginModalOverlay.style.display = 'none';
+    }
+
+    openLoginBtn.addEventListener('click', openLoginModal);
+    readonlyLoginBtn.addEventListener('click', openLoginModal);
+    closeLoginModalBtn.addEventListener('click', closeLoginModal);
+    loginModalOverlay.addEventListener('click', (e) => {
+        if (e.target === loginModalOverlay) closeLoginModal();
+    });
+
+    quickLoginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        loginErrorMsg.style.display = 'none';
+        try {
+            const resp = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    email: loginEmailInput.value.trim(),
+                    password: loginPasswordInput.value
+                })
+            });
+            const data = await resp.json();
+            if (!resp.ok) {
+                loginErrorMsg.textContent = data.error || 'Falha ao autenticar.';
+                loginErrorMsg.style.display = 'block';
+                return;
+            }
+            currentUser = data.user;
+            closeLoginModal();
+            updateAuthUI();
+        } catch {
+            loginErrorMsg.textContent = 'Erro de conexão com o servidor.';
+            loginErrorMsg.style.display = 'block';
+        }
+    });
+
+    headerLogoutBtn.addEventListener('click', async () => {
+        flushPendingObservationSave();
+        await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+        currentUser = null;
+        updateAuthUI();
     });
 
     // Language Toggle Logic
@@ -1042,4 +1285,6 @@ document.addEventListener('DOMContentLoaded', () => {
     if (subtechCollapseAllBtn) {
         subtechCollapseAllBtn.addEventListener('click', collapseAllSubtechniques);
     }
+
+    initApp();
 });

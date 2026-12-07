@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Administração - MITRE F3 Sicredi</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/admin.css?v=2">
+</head>
+<body>
+    <!-- Tela de Login -->
+    <section id="auth-screen" class="auth-screen" style="display: none;">
+        <div class="auth-card">
+            <div class="auth-header">
+                <div class="auth-brand">
+                    <img src="/logo_Sicredi.png" alt="Logo Sicredi" class="brand-logo">
+                    <div class="brand-icon">F3</div>
+                </div>
+                <h1>Painel Administrativo</h1>
+                <p>MITRE Fight Fraud Framework — Sicredi</p>
+            </div>
+
+            <form id="admin-login-form" class="auth-form">
+                <div class="form-group">
+                    <label for="admin-email">E-mail</label>
+                    <input type="email" id="admin-email" required autocomplete="username" placeholder="admin@sicredi.com.br">
+                </div>
+                <div class="form-group">
+                    <label for="admin-password">Senha</label>
+                    <input type="password" id="admin-password" required autocomplete="current-password" placeholder="Digite sua senha">
+                </div>
+                <div id="auth-error" class="alert alert-error" style="display: none;"></div>
+                <button type="submit" class="btn btn-primary btn-full" id="admin-login-btn">Entrar no Painel</button>
+            </form>
+
+            <div class="auth-footer">
+                <a href="/index.html" class="link-back">← Voltar para a Matriz F3</a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Tela de Acesso Restrito (User_Comum) -->
+    <section id="forbidden-screen" class="auth-screen" style="display: none;">
+        <div class="auth-card">
+            <div class="auth-header">
+                <div class="auth-brand">
+                    <img src="/logo_Sicredi.png" alt="Logo Sicredi" class="brand-logo">
+                    <div class="brand-icon">F3</div>
+                </div>
+                <h1>Acesso Restrito</h1>
+                <p id="forbidden-user-info"></p>
+            </div>
+            <div class="forbidden-body">
+                <p>Seu perfil possui permissão <strong>User_Comum</strong> (somente visualização da matriz).</p>
+                <p>Apenas usuários com privilégio <strong>ADM</strong> podem atualizar versões do MITRE F3, editar aderências, gerenciar traduções ou cadastrar usuários.</p>
+                <div class="forbidden-actions">
+                    <a href="/index.html" class="btn btn-primary">Voltar para a Matriz</a>
+                    <button id="forbidden-logout-btn" class="btn btn-secondary" type="button">Trocar de Conta</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Painel Principal (ADM) -->
+    <div id="admin-app" style="display: none;">
+        <header class="admin-header">
+            <div class="admin-header-inner">
+                <div class="header-left">
+                    <img src="/logo_Sicredi.png" alt="Logo Sicredi" class="brand-logo-sm">
+                    <div class="brand-icon-sm">F3</div>
+                    <div>
+                        <div class="header-title-row">
+                            <h1>Administração — Fight Fraud Framework</h1>
+                            <span id="admin-version-pill" class="version-pill">v1.1</span>
+                        </div>
+                        <p class="header-sub">Gestão de Versões STIX, Usuários, Traduções PT-BR e Histórico</p>
+                    </div>
+                </div>
+                <div class="header-right">
+                    <a href="/index.html" class="btn btn-header-outline">← Ver Matriz</a>
+                    <span id="admin-user-badge" class="user-badge"></span>
+                    <button id="admin-logout-btn" class="btn btn-header-outline" type="button">Sair</button>
+                </div>
+            </div>
+        </header>
+
+        <nav class="admin-tabs">
+            <div class="admin-tabs-inner">
+                <button class="tab-btn active" data-tab="sync" type="button">🔄 Atualização F3 (STIX)</button>
+                <button class="tab-btn" data-tab="users" type="button">👥 Usuários</button>
+                <button class="tab-btn" data-tab="translations" type="button">🌐 Traduções PT-BR</button>
+                <button class="tab-btn" data-tab="deprecated" type="button">🗂️ Histórico de Descontinuadas <span id="tab-dep-count" class="tab-badge">0</span></button>
+            </div>
+        </nav>
+
+        <main class="admin-main">
+            <!-- ABA 1: ATUALIZAÇÃO DE VERSÃO -->
+            <section id="tab-sync" class="tab-panel active">
+                <div class="stats-grid" id="overview-stats">
+                    <div class="stat-card">
+                        <span class="stat-label">Versão Vigente</span>
+                        <strong class="stat-value" id="stat-version">v1.1</strong>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-label">Táticas Ativas</span>
+                        <strong class="stat-value" id="stat-tactics">0</strong>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-label">Técnicas / Subtécnicas</span>
+                        <strong class="stat-value" id="stat-techniques">0</strong>
+                    </div>
+                    <div class="stat-card stat-highlight">
+                        <span class="stat-label">Novidades em Destaque</span>
+                        <strong class="stat-value" id="stat-new">0</strong>
+                        <button id="clear-new-btn" class="btn-inline-link" type="button" style="display: none;">Limpar selos NOVO</button>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-label">Descontinuadas (Preservadas)</span>
+                        <strong class="stat-value" id="stat-deprecated">0</strong>
+                    </div>
+                </div>
+
+                <div class="panel-card">
+                    <div class="panel-card-header">
+                        <div>
+                            <h2>Atualizar Versão do MITRE F3 via STIX 2.1</h2>
+                            <p class="muted">A atualização cria backup automático do SQLite, preserva 100% das aderências e observações existentes, oculta técnicas descontinuadas no histórico e traduz automaticamente os itens novos para PT-BR.</p>
+                        </div>
+                    </div>
+
+                    <div class="source-mode-toggle">
+                        <label class="radio-pill">
+                            <input type="radio" name="stix-source-mode" value="url" checked>
+                            <span>🌐 Buscar por URL</span>
+                        </label>
+                        <label class="radio-pill">
+                            <input type="radio" name="stix-source-mode" value="file">
+                            <span>📁 Upload de arquivo .json local</span>
+                        </label>
+                    </div>
+
+                    <div id="source-url-box" class="form-group">
+                        <label for="stix-url-input">URL do bundle STIX 2.1 oficial</label>
+                        <input type="url" id="stix-url-input" value="https://ctid.mitre.org/fightfraud/f3-stix-v1.3.json" placeholder="https://ctid.mitre.org/fightfraud/f3-stix-v1.3.json">
+                    </div>
+
+                    <div id="source-file-box" class="form-group" style="display: none;">
+                        <label for="stix-file-input">Selecione o arquivo STIX (.json) baixado localmente</label>
+                        <input type="file" id="stix-file-input" accept=".json,application/json">
+                        <small id="stix-file-status" class="muted"></small>
+                    </div>
+
+                    <div class="checkbox-option">
+                        <label>
+                            <input type="checkbox" id="retranslate-changed-checkbox">
+                            <span>Re-traduzir descrições alteradas pela MITRE (preservando sempre todos os nomes PT-BR existentes)</span>
+                        </label>
+                    </div>
+
+                    <div class="action-row">
+                        <button id="btn-preview-sync" class="btn btn-secondary" type="button">1. Simular e Analisar Diferenças (Dry-Run)</button>
+                        <button id="btn-apply-sync" class="btn btn-primary" type="button" disabled>2. Confirmar Atualização, Backup e Tradução</button>
+                    </div>
+
+                    <div id="sync-status-msg" class="alert" style="display: none;"></div>
+
+                    <!-- Resultado da Simulação (Preview) -->
+                    <div id="diff-preview-box" class="diff-preview-box" style="display: none;">
+                        <div class="diff-header">
+                            <h3 id="diff-title">Relatório de Diferenças</h3>
+                            <span id="diff-source-tag" class="pill-neutral"></span>
+                        </div>
+
+                        <div class="diff-summary-grid" id="diff-summary-grid"></div>
+                        <div id="diff-details-container" class="diff-details"></div>
+                    </div>
+                </div>
+
+                <div class="panel-card">
+                    <h2>Histórico de Versões e Backups Automáticos</h2>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Versão</th>
+                                    <th>Origem</th>
+                                    <th>Aplicado por</th>
+                                    <th>Data</th>
+                                    <th>Backup Gerado</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="versions-history-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ABA 2: USUÁRIOS -->
+            <section id="tab-users" class="tab-panel">
+                <div class="panel-card">
+                    <h2>Cadastrar Novo Usuário</h2>
+                    <p class="muted">Usuários <strong>ADM</strong> podem atualizar aderências na matriz, sincronizar versões, editar traduções e gerenciar usuários. Usuários <strong>User_Comum</strong> possuem acesso de visualização.</p>
+
+                    <form id="create-user-form" class="user-form-grid">
+                        <div class="form-group">
+                            <label for="new-user-name">Nome</label>
+                            <input type="text" id="new-user-name" required placeholder="Ex.: Maria Silva">
+                        </div>
+                        <div class="form-group">
+                            <label for="new-user-email">E-mail</label>
+                            <input type="email" id="new-user-email" required placeholder="maria.silva@sicredi.com.br">
+                        </div>
+                        <div class="form-group">
+                            <label for="new-user-password">Senha (mín. 6 caracteres)</label>
+                            <input type="password" id="new-user-password" required minlength="6" placeholder="Senha inicial">
+                        </div>
+                        <div class="form-group">
+                            <label for="new-user-role">Privilégio</label>
+                            <select id="new-user-role">
+                                <option value="User_Comum">User_Comum (Somente Visualização)</option>
+                                <option value="ADM">ADM (Administrador Completo)</option>
+                            </select>
+                        </div>
+                        <div class="form-group form-submit-align">
+                            <button type="submit" class="btn btn-primary">Cadastrar Usuário</button>
+                        </div>
+                    </form>
+                    <div id="user-form-msg" class="alert" style="display: none;"></div>
+                </div>
+
+                <div class="panel-card">
+                    <h2>Usuários Cadastrados</h2>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Nome</th>
+                                    <th>E-mail</th>
+                                    <th>Privilégio</th>
+                                    <th>Status</th>
+                                    <th>Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="users-table-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ABA 3: TRADUÇÕES PT-BR -->
+            <section id="tab-translations" class="tab-panel">
+                <div class="panel-card">
+                    <div class="translations-toolbar">
+                        <input type="search" id="tr-search-input" class="search-input" placeholder="Buscar por ID, nome em inglês ou português...">
+                        <label class="inline-check">
+                            <input type="checkbox" id="tr-only-new">
+                            <span>Apenas Novidades</span>
+                        </label>
+                        <label class="inline-check">
+                            <input type="checkbox" id="tr-only-missing">
+                            <span>Sem tradução PT-BR</span>
+                        </label>
+                        <span id="tr-count-label" class="muted"></span>
+                    </div>
+                    <div id="translations-list" class="translations-list"></div>
+                </div>
+            </section>
+
+            <!-- ABA 4: HISTÓRICO DE DESCONTINUADAS -->
+            <section id="tab-deprecated" class="tab-panel">
+                <div class="panel-card">
+                    <h2>Histórico de Técnicas Descontinuadas</h2>
+                    <p class="muted">Técnicas removidas ou substituídas em versões mais recentes do MITRE F3 ficam ocultas na matriz principal, mas permanecem registradas aqui com todos os status consolidados, aderência por time e observações preservadas.</p>
+                    <div id="deprecated-list" class="deprecated-list"></div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="/admin.js?v=1"></script>
+</body>
+</html>

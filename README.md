@@ -56,8 +56,16 @@ A base utilizada pelo explorador (extraída do bundle STIX 2.1 oficial `public/f
   - Traduz em tempo real os nomes das 8 táticas, os 123 títulos de técnicas/subtécnicas e as descrições exibidas no painel lateral.
 - **Rastreamento Composto por `(tactic_id, technique_id)`**:
   - Técnicas compartilhadas entre múltiplas táticas mantêm aderência por time, status consolidado e observações independentes em cada tática.
+- **Controle de Acesso (RBAC: `ADM` vs `User_Comum`) e Painel `/admin`**:
+  - A visualização da matriz é aberta (ou autenticada como `User_Comum`), enquanto a edição de aderências (`POST /api/adherence`), atualização de versões STIX, edição de traduções e gestão de usuários são restritas ao perfil **`ADM`**.
+  - O painel administrativo (`/admin`) permite:
+    - **Atualizar versões do MITRE F3 via STIX 2.1** (por **URL** ou **upload de arquivo `.json` local**, ideal para ambientes atrás de proxy corporativo), com simulação prévia (**Dry-Run**), **backup automático** do SQLite em `backend/backups/`, preservação integral de `adherence_v2` / `adherence_team` e tradução automática das novidades para PT-BR (com opção desmarcada por padrão para re-traduzir descrições alteradas, preservando sempre nomes PT-BR já existentes).
+    - **Destacar novidades na matriz**: selo **`NOVO vX.Y`** nos cards/táticas recém-adicionados e filtro rápido **✨ Apenas Novidades** na barra superior.
+    - **Histórico de Técnicas Descontinuadas**: técnicas removidas em novas versões ficam ocultas na matriz principal e acessíveis na aba *Histórico de Descontinuadas* do `/admin` com todos os status consolidados, aderência por time e observações preservadas.
+    - **Gestão de Usuários**: cadastro e gerenciamento de usuários (`Nome`, `E-mail`, `Senha` e privilégio `ADM` ou `User_Comum`).
+    - **Revisão de Traduções PT-BR**: edição direta de `name_pt` e `description_pt` pelo navegador.
 - **Painel Lateral de Detalhes e Edição**:
-  - Exibe ID, tática, status consolidado (ou seletor manual quando não há times vinculados), bloco **Aderência por Time** com status e observação individual por time (máx. 255 caracteres), descrição (ENG/PT-BR), campo **Observação Geral** (máx. 255 caracteres, salvamento automático via debounce de 600 ms / blur / fechamento), técnica pai, plataformas e links de referência.
+  - Exibe ID, tática, selo `NOVO` (quando aplicável), status consolidado (ou seletor manual quando não há times vinculados), bloco **Aderência por Time** com status e observação individual por time (máx. 255 caracteres), descrição (ENG/PT-BR), campo **Observação Geral** (máx. 255 caracteres, salvamento automático via debounce de 600 ms / blur / fechamento para usuários `ADM`), técnica pai, plataformas, links de referência e metadados dinâmicos da versão vigente.
 
 ---
 
@@ -67,34 +75,40 @@ O repositório reúne a aplicação customizada (**Sicredi Custom Explorer**) e 
 
 ```text
 F3/
-├── frontend/                     # SPA customizada (HTML, CSS Vanilla e JavaScript)
-│   ├── index.html                # Estrutura da matriz, barra de filtros e painel lateral
-│   ├── app.js                    # Lógica de renderização, filtros, idioma e integração com API
-│   ├── styles.css                # Identidade visual Sicredi, cores por status e árvore de subtécnicas
-│   ├── f3_matrix_export.csv      # Base CSV da matriz F3 v1.1 consumida pelo navegador via PapaParse
-│   └── logo.png                  # Logotipo exibido no cabeçalho
+├── frontend/                     # SPA customizada + Painel /admin (HTML, CSS Vanilla e JavaScript)
+│   ├── index.html                # Matriz principal, filtros, barra de autenticação e painel lateral
+│   ├── app.js                    # Consome /api/matrix, /api/adherence, /api/translations e /api/auth/me
+│   ├── styles.css                # Identidade visual Sicredi, cores por status, selos NOVO e modal de login
+│   ├── admin.html                # Interface /admin (Login, Atualização STIX, Usuários, Traduções e Descontinuadas)
+│   ├── admin.js                  # Lógica do painel administrativo e fluxo Dry-Run -> Aplicar
+│   ├── admin.css                 # Estilização do painel /admin
+│   ├── f3_matrix_export.csv      # Espelho CSV atualizado automaticamente após sincronizações
+│   └── logo_Sicredi.png          # Logotipo Sicredi exibido no cabeçalho e no /admin
 ├── backend/                      # API REST (Node.js + Express 5 + SQLite3)
-│   ├── server.js                 # Servidor HTTP (porta 3001), endpoints REST e static hosting de frontend/
-│   ├── database.sqlite           # Banco embarcado SQLite (tabelas adherence_v2 e translations)
+│   ├── server.js                 # Servidor HTTP (porta 3001), rotas REST, RBAC e static hosting
+│   ├── auth.js                   # Hash de senhas (scrypt), sessões HttpOnly e middlewares requireAuth/requireAdmin
+│   ├── f3_sync.js                # Parser STIX 2.1, engine de Diff, backup automático, merge e tradução PT-BR
+│   ├── database.sqlite           # Banco embarcado SQLite (catálogo versionado, aderência, traduções e usuários)
+│   ├── backups/                  # Backups automáticos gerados antes de cada atualização de versão
 │   ├── import_csv.js             # Importação em lote de status e times a partir de temp/exemplo.csv
 │   ├── init_db.js                # Script legado de criação da antiga tabela adherence
 │   └── package.json              # Dependências do backend (express, sqlite3, cors, papaparse)
-├── export_f3_to_csv.py           # Converte public/f3-stix-v1.1.json em f3_matrix_export.csv
-├── translate_desc.py             # Traduz descrições pendentes para PT-BR no SQLite
-├── populate_technique_names.py   # Popula/atualiza os 123 nomes em PT-BR na tabela translations
-├── f3_matrix_export.csv          # Exportação CSV gerada na raiz pelo export_f3_to_csv.py
+├── export_f3_to_csv.py           # Utilitário Python: converte public/f3-stix-v1.1.json em f3_matrix_export.csv
+├── translate_desc.py             # Utilitário Python: traduz descrições pendentes para PT-BR no SQLite
+├── populate_technique_names.py   # Utilitário Python: popula/atualiza os 123 nomes em PT-BR na tabela translations
+├── f3_matrix_export.csv          # Exportação CSV na raiz
 ├── temp/                         # Arquivos auxiliares de importação (exemplo.csv, techniques_list.json)
 ├── src/                          # Aplicação web oficial upstream (Vue 3 + TypeScript + Vite)
-├── public/                       # Artefatos oficiais MITRE F3 (STIX, JSON, Excel, Navigator, PDF)
+├── public/                       # Artefatos oficiais MITRE F3 (STIX baseline v1.1, JSON, Excel, Navigator, PDF)
 ├── scripts/                      # Pipeline upstream (Excel -> JSON -> STIX -> Navigator)
 └── package.json                  # Scripts e dependências da aplicação oficial upstream
 ```
 
 ### Fluxo de Dados do Explorador Customizado
 
-1. O navegador acessa o servidor Express (`backend/server.js`), que entrega os arquivos estáticos de `frontend/`.
-2. `frontend/app.js` carrega `frontend/f3_matrix_export.csv` com `PapaParse` e, em paralelo, consulta `GET /api/adherence` e `GET /api/translations`.
-3. Alterações de status, times ou observações no painel lateral enviam `POST /api/adherence`, persistindo diretamente em `backend/database.sqlite` (`adherence_v2`).
+1. O navegador acessa o servidor Express (`backend/server.js`), que entrega a matriz (`frontend/index.html`) e o painel administrativo (`/admin` → `frontend/admin.html`).
+2. `frontend/app.js` carrega em paralelo `GET /api/matrix` (catálogo ativo versionado no SQLite), `GET /api/adherence`, `GET /api/translations` e `GET /api/auth/me`.
+3. Usuários `ADM` autenticados podem editar status/times/observações via `POST /api/adherence` e atualizar o framework para novas versões STIX (ex.: `v1.3`) pelo `/admin` sem perder nenhum dado do banco.
 
 ---
 
@@ -104,21 +118,35 @@ O servidor Express inicializa automaticamente a conexão com `backend/database.s
 
 ### Esquema SQLite (`backend/database.sqlite`)
 
-| Tabela | Chave Primária | Colunas | Finalidade |
+| Tabela | Chave Primária | Colunas Principais | Finalidade |
 | :--- | :--- | :--- | :--- |
-| `adherence_team` | `(tactic_id, technique_id, team)` | `tactic_id`, `technique_id`, `team`, `status`, `observation`, `updated_at` | Armazena o status de aderência e a observação individual (máx. 255 caracteres) de cada time vinculado a um par Tática–Técnica. Populada automaticamente por migração idempotente a partir de `adherence_v2` na primeira inicialização. |
-| `adherence_v2` | `(tactic_id, technique_id)` | `tactic_id`, `technique_id`, `status`, `teams`, `observation`, `updated_at` | Armazena o status consolidado (ou manual quando sem time), resumo de times, e a **Observação Geral** (notas macro, máx. 255 caracteres) por par Tática–Técnica. |
-| `translations` | `technique_id` | `technique_id`, `name_pt`, `description_pt`, `updated_at` | Armazena nomes e descrições traduzidos em PT-BR para todas as 123 técnicas/subtécnicas. |
+| `adherence_team` | `(tactic_id, technique_id, team)` | `status`, `observation`, `updated_at` | Armazena o status de aderência e a observação individual (máx. 255 caracteres) de cada time vinculado a um par Tática–Técnica. |
+| `adherence_v2` | `(tactic_id, technique_id)` | `status`, `teams`, `observation`, `updated_at` | Armazena o status consolidado (ou manual quando sem time), resumo de times e a **Observação Geral** (notas macro, máx. 255 caracteres). |
+| `translations` | `technique_id` | `name_pt`, `description_pt`, `updated_at` | Armazena nomes e descrições traduzidos em PT-BR. |
+| `framework_versions` | `id` | `version`, `source`, `applied_at`, `applied_by`, `backup_file`, `summary_json`, `is_current` | Registra o histórico de versões STIX aplicadas e os backups gerados. |
+| `catalog_tactics` | `tactic_id` | `name`, `name_pt`, `shortname`, `sort_order`, `introduced_in_version`, `is_new`, `is_deprecated` | Catálogo dinâmico de táticas na ordem oficial STIX. |
+| `catalog_techniques` | `technique_id` | `name`, `parent_technique_id`, `description`, `platforms`, `sources`, `introduced_in_version`, `updated_in_version`, `is_new`, `is_deprecated`, `deprecated_in_version` | Catálogo dinâmico de técnicas/subtécnicas com controle de novidades e descontinuação sem apagar aderências. |
+| `catalog_tactic_techniques` | `(tactic_id, technique_id)` | `introduced_in_version`, `is_new`, `is_deprecated`, `deprecated_in_version` | Vínculos ativos e históricos entre táticas e técnicas. |
+| `users` / `sessions` | `id` / `token` | `name`, `email`, `password_hash`, `role` (`ADM` / `User_Comum`), `active`, `expires_at` | Autenticação com senha `scrypt` e sessões via cookie `HttpOnly` (`f3_session`). |
 
 > **Nota:** O banco ainda contém a tabela legada `adherence` (criada por `backend/init_db.js`), substituída por `adherence_v2` e `adherence_team`.
 
 ### Endpoints da API
 
-| Método | Rota | Descrição |
-| :--- | :--- | :--- |
-| `GET` | `/api/adherence` | Retorna um dicionário indexado por `<tactic_id>_<technique_id>` contendo `{ status, teams, observation, team_adherence }`, onde `status` já reflete a consolidação e `team_adherence` mapeia cada time para `{ status, observation }`. |
-| `POST` | `/api/adherence` | Cria ou atualiza atomicamente `adherence_v2` e `adherence_team`. Requer `{ tactic_id, technique_id }` e aceita `team_adherence` (`{ "<Time>": { status, observation } }`), `status` (usado quando sem time vinculado) e `observation` geral (string até 255 caracteres). Recalcula automaticamente o status consolidado no servidor. |
-| `GET` | `/api/translations` | Retorna um dicionário indexado por `technique_id` contendo `{ name_pt, description_pt }`. |
+| Método | Rota | Acesso | Descrição |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/matrix` | Público | Retorna a versão vigente e o catálogo ativo (ocultando itens `is_deprecated`) com flags `is_new`. |
+| `GET` | `/api/adherence` | Público | Retorna dicionário `<tactic_id>_<technique_id>` com `{ status, teams, observation, team_adherence }`. |
+| `POST` | `/api/adherence` | **ADM** | Atualiza atomicamente `adherence_v2` e `adherence_team` com recálculo automático do status consolidado. |
+| `GET` | `/api/translations` | Público | Retorna traduções PT-BR indexadas por `technique_id`. |
+| `GET` / `POST` | `/api/auth/me`, `/api/auth/login`, `/api/auth/logout` | Público | Consulta sessão atual, realiza login e encerra sessão. |
+| `GET` | `/api/admin/overview` | **ADM** | Estatísticas do catálogo vigente, histórico de versões e lista de backups. |
+| `POST` | `/api/admin/sync/preview` | **ADM** | Simula (Dry-Run) a atualização a partir de URL ou arquivo `.json` local, retornando o diff completo. |
+| `POST` | `/api/admin/sync/apply` | **ADM** | Cria backup automático do SQLite, aplica o merge transacional e traduz novidades para PT-BR. |
+| `POST` | `/api/admin/clear-new-flags` | **ADM** | Limpa os selos `NOVO` após a revisão da equipe. |
+| `GET` | `/api/admin/deprecated` | **ADM** | Lista técnicas descontinuadas com todos os status, times e observações preservados. |
+| `GET` / `PUT` | `/api/admin/translations`, `/api/admin/translations/:techniqueId` | **ADM** | Lista e edita manualmente `name_pt` e `description_pt`. |
+| `GET` / `POST` / `PUT` / `DELETE` | `/api/admin/users`, `/api/admin/users/:id` | **ADM** | CRUD completo de usuários (`ADM` / `User_Comum`). |
 
 **Exemplo de payload (`POST /api/adherence`):**
 
@@ -161,9 +189,12 @@ node server.js
 
 Acesse no navegador:
 
-- `http://localhost:3001/index.html` (ou `http://localhost:3001`)
+- **Matriz F3:** `http://localhost:3001/index.html` (ou `http://localhost:3001`)
+- **Painel Administrativo:** `http://localhost:3001/admin`
 
-> Para alterar a porta padrão (`3001`), defina a variável de ambiente `PORT` antes de iniciar o servidor (ex.: `PORT=8080 node server.js`).
+> **Usuário ADM inicial:** na primeira inicialização com a tabela `users` vazia, o servidor cria automaticamente o administrador padrão `admin@sicredi.com.br` / `Admin@123` (personalizável via variáveis de ambiente `ADMIN_NAME`, `ADMIN_EMAIL` e `ADMIN_PASSWORD`). Recomenda-se alterar a senha logo após o primeiro acesso na aba **Usuários** do `/admin`.
+>
+> **Porta:** para alterar a porta padrão (`3001`), defina a variável de ambiente `PORT` antes de iniciar o servidor (ex.: `PORT=8080 node server.js`).
 
 ---
 

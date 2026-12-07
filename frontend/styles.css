@@ -62,7 +62,17 @@ body {
 .logo-container {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: 0.85rem;
+}
+
+.sicredi-logo {
+    height: 38px;
+    width: auto;
+    display: block;
+    background-color: #ffffff;
+    padding: 5px 10px;
+    border-radius: 6px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
 }
 
 .logo-icon {
@@ -1029,4 +1039,308 @@ body {
 
 .technique-card.status-nao_avaliado, .subtechnique-card.status-nao_avaliado {
     /* Default */
+}
+
+
+/* Header Auth & Version Badge */
+.title-with-version {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.header-version-badge {
+    display: inline-block;
+    background-color: rgba(255, 255, 255, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+}
+
+.header-auth {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.header-user-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background-color: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    color: #ffffff;
+    font-size: 0.82rem;
+    font-weight: 500;
+    padding: 0.35rem 0.75rem;
+    border-radius: 999px;
+}
+
+.header-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.85rem;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    background-color: #ffffff;
+    color: var(--sicredi-dark-green);
+    border: 1px solid #ffffff;
+    transition: all 0.2s ease;
+}
+
+.header-btn:hover {
+    background-color: var(--sicredi-light-green);
+}
+
+.header-btn-outline {
+    background-color: transparent;
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.55);
+}
+
+.header-btn-outline:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+}
+
+/* New Version Highlight Badges & Filter */
+.new-filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.42rem 0.85rem;
+    border-radius: 6px;
+    border: 1px solid #f59e0b;
+    background-color: #fffbeb;
+    color: #92400e;
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.new-filter-btn:hover {
+    background-color: #fef3c7;
+}
+
+.new-filter-btn.active {
+    background-color: #d97706;
+    border-color: #b45309;
+    color: #ffffff;
+}
+
+.new-filter-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    padding: 0.05rem 0.38rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    background-color: #f59e0b;
+    color: #ffffff;
+}
+
+.new-filter-btn.active .new-filter-count {
+    background-color: #ffffff;
+    color: #b45309;
+}
+
+.new-card-badge,
+.new-version-badge {
+    display: inline-block;
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    padding: 0.1rem 0.4rem;
+    border-radius: 4px;
+    background-color: #f59e0b;
+    color: #ffffff;
+    margin-bottom: 0.25rem;
+}
+
+.subtech-badges-row {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+    margin-bottom: 3px;
+}
+
+.subtech-badges-row .subtechnique-badge,
+.subtech-badges-row .new-card-badge {
+    margin-bottom: 0;
+}
+
+.card-is-new {
+    box-shadow: 0 0 0 1.5px rgba(245, 158, 11, 0.65), 0 2px 6px rgba(245, 158, 11, 0.15);
+}
+
+.tag-new {
+    background-color: #f59e0b;
+    color: #ffffff;
+    font-weight: 700;
+}
+
+/* Read-only Notice in Side Panel */
+.readonly-notice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.65rem 0.85rem;
+    margin-bottom: 1rem;
+    border-radius: 6px;
+    background-color: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    font-size: 0.8rem;
+}
+
+.readonly-login-btn {
+    padding: 0.3rem 0.65rem;
+    border-radius: 5px;
+    border: none;
+    background-color: var(--sicredi-dark-green);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.readonly-login-btn:hover {
+    background-color: var(--sicredi-green);
+}
+
+/* Quick Login Modal */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background-color: rgba(15, 23, 42, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2000;
+    padding: 1rem;
+}
+
+.modal-card {
+    background-color: #ffffff;
+    border-radius: 10px;
+    width: 100%;
+    max-width: 420px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+    overflow: hidden;
+}
+
+.modal-header {
+    background: linear-gradient(135deg, var(--sicredi-dark-green) 0%, var(--sicredi-green) 100%);
+    color: #ffffff;
+    padding: 1.15rem 1.4rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.modal-header h2 {
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.modal-close-btn {
+    background: none;
+    border: none;
+    color: #ffffff;
+    font-size: 1.5rem;
+    cursor: pointer;
+    line-height: 1;
+}
+
+.modal-body {
+    padding: 1.4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.modal-hint {
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+    line-height: 1.45;
+}
+
+.modal-hint a {
+    color: var(--sicredi-dark-green);
+    font-weight: 600;
+}
+
+.form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.form-field label {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.form-field input {
+    padding: 0.58rem 0.75rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.92rem;
+}
+
+.form-field input:focus {
+    outline: none;
+    border-color: var(--sicredi-green);
+    box-shadow: 0 0 0 2px rgba(63, 161, 16, 0.15);
+}
+
+.form-error {
+    background-color: #fee2e2;
+    border: 1px solid #fca5a5;
+    color: #991b1b;
+    padding: 0.55rem 0.75rem;
+    border-radius: 6px;
+    font-size: 0.84rem;
+}
+
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.btn-primary {
+    background-color: var(--sicredi-dark-green);
+    color: #ffffff;
+    border: none;
+    padding: 0.6rem 1.25rem;
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.btn-primary:hover {
+    background-color: var(--sicredi-green);
 }
