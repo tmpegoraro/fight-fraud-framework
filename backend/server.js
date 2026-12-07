@@ -561,8 +561,8 @@ app.get('/api/adherence', async (req, res) => {
     }
 });
 
-// Endpoint POST: Atualiza ou insere aderência (RESTRITO A ADM)
-app.post('/api/adherence', auth.requireAdmin, async (req, res) => {
+// Endpoint POST: Atualiza ou insere aderência (ADM e User_Comum autenticados)
+app.post('/api/adherence', auth.requireEditor, async (req, res) => {
     try {
         await dbReady;
         const { tactic_id, technique_id, status, teams, observation, team_adherence } = req.body || {};

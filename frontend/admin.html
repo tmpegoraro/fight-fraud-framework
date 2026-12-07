@@ -97,8 +97,8 @@
                 <p id="forbidden-user-info"></p>
             </div>
             <div class="forbidden-body">
-                <p>Seu perfil possui permissão <strong>User_Comum</strong> (somente visualização da matriz).</p>
-                <p>Apenas usuários com privilégio <strong>ADM</strong> podem atualizar versões do MITRE F3, editar aderências, gerenciar traduções ou cadastrar usuários.</p>
+                <p>Seu perfil possui permissão <strong>User_Comum</strong> (pode visualizar e atualizar aderências, times e observações na matriz).</p>
+                <p>Apenas usuários com privilégio <strong>ADM</strong> podem acessar o painel administrativo (atualizar versões do MITRE F3, gerenciar traduções ou cadastrar usuários).</p>
                 <div class="forbidden-actions">
                     <a href="/index.html" class="btn btn-primary">Voltar para a Matriz</a>
                     <button id="forbidden-logout-btn" class="btn btn-secondary" type="button">Trocar de Conta</button>
@@ -246,7 +246,7 @@
             <section id="tab-users" class="tab-panel">
                 <div class="panel-card">
                     <h2>Cadastrar Novo Usuário</h2>
-                    <p class="muted">Usuários <strong>ADM</strong> podem atualizar aderências na matriz, sincronizar versões, editar traduções e gerenciar usuários. Usuários <strong>User_Comum</strong> possuem acesso de visualização. <strong>No primeiro acesso</strong>, todo usuário cadastrado deverá trocar a senha inicial por uma <strong>senha forte</strong> (minúsculas, maiúsculas, números e caracteres especiais).</p>
+                    <p class="muted">Usuários <strong>ADM</strong> têm acesso completo (matriz + painel administrativo). Usuários <strong>User_Comum</strong> podem visualizar e atualizar status de aderência, times responsáveis e observações na matriz. <strong>No primeiro acesso</strong>, todo usuário cadastrado deverá trocar a senha inicial por uma <strong>senha forte</strong> (minúsculas, maiúsculas, números e caracteres especiais).</p>
 
                     <form id="create-user-form" class="user-form-grid">
                         <div class="form-group">
@@ -264,7 +264,7 @@
                         <div class="form-group">
                             <label for="new-user-role">Privilégio</label>
                             <select id="new-user-role">
-                                <option value="User_Comum">User_Comum (Somente Visualização)</option>
+                                <option value="User_Comum">User_Comum (Editar Aderências na Matriz)</option>
                                 <option value="ADM">ADM (Administrador Completo)</option>
                             </select>
                         </div>

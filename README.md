@@ -57,7 +57,7 @@ A base utilizada pelo explorador (extraída do bundle STIX 2.1 oficial `public/f
 - **Rastreamento Composto por `(tactic_id, technique_id)`**:
   - Técnicas compartilhadas entre múltiplas táticas mantêm aderência por time, status consolidado e observações independentes em cada tática.
 - **Controle de Acesso (RBAC: `ADM` vs `User_Comum`) e Painel `/admin`**:
-  - A visualização da matriz é aberta (ou autenticada como `User_Comum`), enquanto a edição de aderências (`POST /api/adherence`), atualização de versões STIX, edição de traduções e gestão de usuários são restritas ao perfil **`ADM`**.
+  - A visualização da matriz é aberta para visitantes; a edição de aderências, times e observações (`POST /api/adherence`) é liberada para qualquer usuário autenticado (**`ADM`** ou **`User_Comum`**), enquanto a atualização de versões STIX, edição de traduções, histórico de descontinuadas e gestão de usuários (`/admin` e `/api/admin/*`) são restritas ao perfil **`ADM`**.
   - O painel administrativo (`/admin`) permite:
     - **Atualizar versões do MITRE F3 via STIX 2.1** (por **URL** ou **upload de arquivo `.json` local**, ideal para ambientes atrás de proxy corporativo), com simulação prévia (**Dry-Run**), **backup automático** do SQLite em `backend/backups/`, preservação integral de `adherence_v2` / `adherence_team` e tradução automática das novidades para PT-BR (com opção desmarcada por padrão para re-traduzir descrições alteradas, preservando sempre nomes PT-BR já existentes).
     - **Destacar novidades na matriz**: selo **`NOVO vX.Y`** nos cards/táticas recém-adicionados e filtro rápido **✨ Apenas Novidades** na barra superior.
@@ -137,7 +137,7 @@ O servidor Express inicializa automaticamente a conexão com `backend/database.s
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/matrix` | Público | Retorna a versão vigente e o catálogo ativo (ocultando itens `is_deprecated`) com flags `is_new`. |
 | `GET` | `/api/adherence` | Público | Retorna dicionário `<tactic_id>_<technique_id>` com `{ status, teams, observation, team_adherence }`. |
-| `POST` | `/api/adherence` | **ADM** | Atualiza atomicamente `adherence_v2` e `adherence_team` com recálculo automático do status consolidado. |
+| `POST` | `/api/adherence` | **ADM / User_Comum** | Atualiza atomicamente `adherence_v2` e `adherence_team` com recálculo automático do status consolidado. |
 | `GET` | `/api/translations` | Público | Retorna traduções PT-BR indexadas por `technique_id`. |
 | `GET` / `POST` | `/api/auth/me`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/change-password` | Público / Autenticado | Consulta sessão atual, realiza login, encerra sessão e executa troca de senha (exigindo senha forte: ≥ 8 caracteres, minúsculas, maiúsculas, números e caracteres especiais). |
 | `GET` | `/api/admin/overview` | **ADM** | Estatísticas do catálogo vigente, histórico de versões e lista de backups. |

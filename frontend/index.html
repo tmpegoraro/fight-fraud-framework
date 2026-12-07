@@ -112,7 +112,7 @@
             </div>
 
             <div id="readonly-notice" class="readonly-notice" style="display: none;">
-                <span id="readonly-notice-text">🔒 Modo visualização — apenas usuários ADM podem editar aderências.</span>
+                <span id="readonly-notice-text">🔒 Modo visualização — faça login para editar aderências.</span>
                 <button id="readonly-login-btn" class="readonly-login-btn" type="button">Entrar</button>
             </div>
             
@@ -192,7 +192,7 @@
                 <button class="modal-close-btn" id="close-login-modal" type="button">&times;</button>
             </div>
             <form id="quick-login-form" class="modal-body">
-                <p class="modal-hint">Usuários <strong>ADM</strong> podem atualizar aderências e acessar o <a href="/admin">Painel Admin</a>. Usuários <strong>User_Comum</strong> possuem acesso de visualização.</p>
+                <p class="modal-hint">Usuários autenticados (<strong>ADM</strong> ou <strong>User_Comum</strong>) podem atualizar aderências na matriz. Apenas <strong>ADM</strong> acessa o <a href="/admin">Painel Admin</a>.</p>
                 <div class="form-field">
                     <label for="login-email">E-mail</label>
                     <input type="email" id="login-email" required autocomplete="username" placeholder="usuario@sicredi.com.br">
@@ -247,6 +247,6 @@
     </div>
 
     <!-- Custom JS -->
-    <script src="app.js?v=6"></script>
+    <script src="app.js?v=7"></script>
 </body>
 </html>

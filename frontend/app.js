@@ -121,6 +121,14 @@ document.addEventListener('DOMContentLoaded', () => {
         return Boolean(currentUser && currentUser.role === 'ADM' && !currentUser.must_change_password);
     }
 
+    function canEditAdherence() {
+        return Boolean(
+            currentUser &&
+            !currentUser.must_change_password &&
+            (currentUser.role === 'ADM' || currentUser.role === 'User_Comum')
+        );
+    }
+
     function evaluatePasswordStrength(pw) {
         const str = pw || '';
         const checks = {
@@ -279,7 +287,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function applyPanelEditPermissions() {
-        const canEdit = isAdminUser();
+        const canEdit = canEditAdherence();
         detailAdherence.disabled = !canEdit;
         detailObservation.disabled = !canEdit;
 
@@ -287,11 +295,11 @@ document.addEventListener('DOMContentLoaded', () => {
             readonlyNotice.style.display = 'none';
         } else {
             readonlyNotice.style.display = 'flex';
-            if (currentUser) {
-                readonlyNoticeText.textContent = `🔒 Perfil ${currentUser.role} (somente leitura) — apenas ADM pode editar aderências.`;
+            if (currentUser && currentUser.must_change_password) {
+                readonlyNoticeText.textContent = '🔒 Altere sua senha no primeiro acesso para editar aderências.';
                 readonlyLoginBtn.style.display = 'none';
             } else {
-                readonlyNoticeText.textContent = '🔒 Modo visualização — faça login como ADM para editar aderências.';
+                readonlyNoticeText.textContent = '🔒 Modo visualização — faça login para editar aderências.';
                 readonlyLoginBtn.style.display = 'inline-flex';
             }
         }
@@ -871,7 +879,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderTeamAdherenceControls() {
         detailTeamsContainer.innerHTML = '';
-        const canEdit = isAdminUser();
+        const canEdit = canEditAdherence();
 
         const allTeams = [
             ...AVAILABLE_TEAMS,
@@ -925,7 +933,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
 
                 selectEl.addEventListener('change', () => {
-                    if (!isAdminUser()) return;
+                    if (!canEditAdherence()) return;
                     panelTeamAdherence[team].status = selectEl.value;
                     itemEl.className = `team-adherence-item is-selected team-item-status-${selectEl.value}`;
                     selectEl.className = `team-status-select status-select-${selectEl.value}`;
@@ -942,7 +950,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             checkbox.addEventListener('change', () => {
-                if (!isAdminUser()) return;
+                if (!canEditAdherence()) return;
                 if (checkbox.checked) {
                     const hadNoTeams = Object.keys(panelTeamAdherence).length === 0;
                     const initialStatus = hadNoTeams && panelManualStatus !== 'nao_avaliado'
@@ -991,7 +999,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 obsFeedback.className = 'save-feedback';
 
                 obsTextarea.addEventListener('input', () => {
-                    if (!isAdminUser()) return;
+                    if (!canEditAdherence()) return;
                     const val = obsTextarea.value.slice(0, 255);
                     panelTeamAdherence[team].observation = val;
                     obsCounter.textContent = `${val.length}/255`;
@@ -999,7 +1007,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
 
                 obsTextarea.addEventListener('blur', () => {
-                    if (!isAdminUser()) return;
+                    if (!canEditAdherence()) return;
                     flushPendingObservationSave(obsFeedback);
                 });
 
@@ -1018,7 +1026,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function hasUnsavedObservationChanges() {
-        if (!isAdminUser() || !currentDetailItem || !currentDetailTactic) return false;
+        if (!canEditAdherence() || !currentDetailItem || !currentDetailTactic) return false;
         const saved = getAdherenceRecord(currentDetailTactic.id, currentDetailItem.technique_id);
 
         const currentGeneralObs = detailObservation.value.slice(0, 255);
@@ -1056,7 +1064,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         pendingObservationFeedbackEl = null;
 
-        if (!isAdminUser() || !currentDetailItem || !currentDetailTactic) return;
+        if (!canEditAdherence() || !currentDetailItem || !currentDetailTactic) return;
         if (hasUnsavedObservationChanges()) {
             saveAdherenceData({ skipRenderMatrix: true, feedbackEl });
         }
@@ -1097,7 +1105,7 @@ document.addEventListener('DOMContentLoaded', () => {
     panelOverlay.addEventListener('click', closePanel);
 
     async function saveAdherenceData({ skipRenderMatrix = false, feedbackEl = adherenceFeedback } = {}) {
-        if (!isAdminUser() || !currentDetailItem || !currentDetailTactic) return;
+        if (!canEditAdherence() || !currentDetailItem || !currentDetailTactic) return;
 
         const techId = currentDetailItem.technique_id;
         const tacticId = currentDetailTactic.id;
@@ -1176,18 +1184,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     detailAdherence.addEventListener('change', () => {
-        if (!isAdminUser()) return;
+        if (!canEditAdherence()) return;
         panelManualStatus = detailAdherence.value;
         saveAdherenceData();
     });
 
     detailObservation.addEventListener('input', () => {
-        if (!isAdminUser()) return;
+        if (!canEditAdherence()) return;
         updateObservationCounter();
         scheduleObservationSave(observationSaveFeedback);
     });
     detailObservation.addEventListener('blur', () => {
-        if (!isAdminUser()) return;
+        if (!canEditAdherence()) return;
         flushPendingObservationSave(observationSaveFeedback);
     });
 

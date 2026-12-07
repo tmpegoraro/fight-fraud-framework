@@ -166,6 +166,27 @@ function createAuthHelpers({ dbGet, dbRun }) {
             .catch(err => res.status(500).json({ error: err.message }));
     }
 
+    function requireEditor(req, res, next) {
+        getSessionUser(req)
+            .then(user => {
+                if (!user) {
+                    return res.status(401).json({ error: 'Autenticação necessária. Faça login para editar aderências.' });
+                }
+                if (!VALID_ROLES.has(user.role)) {
+                    return res.status(403).json({ error: 'Perfil sem permissão para edição.' });
+                }
+                if (user.must_change_password) {
+                    return res.status(403).json({
+                        error: 'É obrigatório alterar sua senha no primeiro acesso antes de realizar alterações.',
+                        code: 'PASSWORD_CHANGE_REQUIRED'
+                    });
+                }
+                req.user = user;
+                next();
+            })
+            .catch(err => res.status(500).json({ error: err.message }));
+    }
+
     function requireAdmin(req, res, next) {
         getSessionUser(req)
             .then(user => {
@@ -193,6 +214,7 @@ function createAuthHelpers({ dbGet, dbRun }) {
         createSession,
         deleteSession,
         requireAuth,
+        requireEditor,
         requireAdmin
     };
 }
