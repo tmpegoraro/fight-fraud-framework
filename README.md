@@ -1,4 +1,4 @@
-# MITRE Fight Fraud Framework™ (F3) — Explorador Interativo de Matriz de Fraudes (Sicredi)
+# MITRE Fight Fraud Framework™ (F3) — Explorador Interativo de Matriz de Fraudes 
 
 Este repositório estende a base oficial do **MITRE Fight Fraud Framework™ (F3 v1.1)** com uma aplicação customizada — o **Explorador Interativo de Matriz de Fraudes** — desenvolvida para apoiar o time de **Prevenção a Fraudes do Sicredi** no mapeamento de aderência, governança de times responsáveis, registro de observações e visualização bilíngue (**ENG / PT-BR**) das Táticas, Técnicas e Procedimentos (TTPs) de fraude financeira.
 
