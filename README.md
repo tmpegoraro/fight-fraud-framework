@@ -1,6 +1,6 @@
 # MITRE Fight Fraud Framework™ (F3) — Explorador Interativo de Matriz de Fraudes 
 
-Este repositório estende a base oficial do **MITRE Fight Fraud Framework™ (F3 v1.1)** com uma aplicação customizada — o **Explorador Interativo de Matriz de Fraudes** — desenvolvida para apoiar o time de **Prevenção a Fraudes do Sicredi** no mapeamento de aderência, governança de times responsáveis, registro de observações e visualização bilíngue (**ENG / PT-BR**) das Táticas, Técnicas e Procedimentos (TTPs) de fraude financeira.
+Este repositório estende a base oficial do **MITRE Fight Fraud Framework™ (F3 v1.1)** com uma aplicação customizada — o **Explorador Interativo de Matriz de Fraudes** — desenvolvida para apoiar o time de **Prevenção a Fraudes do ** no mapeamento de aderência, governança de times responsáveis, registro de observações e visualização bilíngue (**ENG / PT-BR**) das Táticas, Técnicas e Procedimentos (TTPs) de fraude financeira.
 
 > O **MITRE Fight Fraud Framework™ (F3)** é uma base de conhecimento aberta e curada de táticas, técnicas e procedimentos usados por fraudadores financeiros, derivada de incidentes reais de fraude cibernética e integrada, quando aplicável, às técnicas do [MITRE ATT&CK®](https://attack.mitre.org/).
 
@@ -71,19 +71,19 @@ A base utilizada pelo explorador (extraída do bundle STIX 2.1 oficial `public/f
 
 ## Arquitetura e Estrutura do Repositório
 
-O repositório reúne a aplicação customizada (**Sicredi Custom Explorer**) e o código original da **MITRE F3**:
+O repositório reúne a aplicação customizada (** Custom Explorer**) e o código original da **MITRE F3**:
 
 ```text
 F3/
 ├── frontend/                     # SPA customizada + Painel /admin (HTML, CSS Vanilla e JavaScript)
 │   ├── index.html                # Matriz principal, filtros, barra de autenticação e painel lateral
 │   ├── app.js                    # Consome /api/matrix, /api/adherence, /api/translations e /api/auth/me
-│   ├── styles.css                # Identidade visual Sicredi, cores por status, selos NOVO e modal de login
+│   ├── styles.css                # Identidade visual , cores por status, selos NOVO e modal de login
 │   ├── admin.html                # Interface /admin (Login, Atualização STIX, Usuários, Traduções e Descontinuadas)
 │   ├── admin.js                  # Lógica do painel administrativo e fluxo Dry-Run -> Aplicar
 │   ├── admin.css                 # Estilização do painel /admin
 │   ├── f3_matrix_export.csv      # Espelho CSV atualizado automaticamente após sincronizações
-│   └── logo_Sicredi.png          # Logotipo Sicredi exibido no cabeçalho e no /admin
+│   └── logo_.png          # Logotipo  exibido no cabeçalho e no /admin
 ├── backend/                      # API REST (Node.js + Express 5 + SQLite3)
 │   ├── server.js                 # Servidor HTTP (porta 3001), rotas REST, RBAC e static hosting
 │   ├── auth.js                   # Hash de senhas (scrypt), sessões HttpOnly e middlewares requireAuth/requireAdmin
@@ -192,7 +192,7 @@ Acesse no navegador:
 - **Matriz F3:** `http://localhost:3001/index.html` (ou `http://localhost:3001`)
 - **Painel Administrativo:** `http://localhost:3001/admin`
 
-> **Usuário ADM inicial:** na primeira inicialização com a tabela `users` vazia, o servidor cria automaticamente o administrador padrão `admin@sicredi.com.br` / `Admin@123` (personalizável via variáveis de ambiente `ADMIN_NAME`, `ADMIN_EMAIL` e `ADMIN_PASSWORD`). Recomenda-se alterar a senha logo após o primeiro acesso na aba **Usuários** do `/admin`.
+> **Usuário ADM inicial:** na primeira inicialização com a tabela `users` vazia, o servidor cria automaticamente o administrador padrão `admin@.com.br` / `Admin@123` (personalizável via variáveis de ambiente `ADMIN_NAME`, `ADMIN_EMAIL` e `ADMIN_PASSWORD`). Recomenda-se alterar a senha logo após o primeiro acesso na aba **Usuários** do `/admin`.
 >
 > **Porta:** para alterar a porta padrão (`3001`), defina a variável de ambiente `PORT` antes de iniciar o servidor (ex.: `PORT=8080 node server.js`).
 
